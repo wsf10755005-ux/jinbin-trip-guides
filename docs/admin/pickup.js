@@ -5,7 +5,7 @@
     fetch(`../update-line/${file}?v=pickup-20261113`, { cache: 'no-store' })
       .then(r => { if (!r.ok) throw Error(); return r.text(); })
       .then(text => {
-        if (!text.includes('pickup-20261113') || !text.includes('meetingPointCode')) throw Error();
+        if ((!text.includes('pickup-20261113') && !text.includes('excel-refresh-20261116')) || !text.includes('meetingPointCode')) throw Error();
         source = text; button.disabled = false; button.textContent = `複製完整 ${label} 程式`;
       }).catch(() => { button.textContent = '載入失敗，請重新整理'; });
     button.addEventListener('click', async () => {

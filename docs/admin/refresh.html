@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>新版 Excel 更新修正｜金賓員工旅遊</title>
+<link rel="stylesheet" href="admin.css?v=20261105">
+<script src="refresh.js?v=excel-refresh-20261116" defer></script>
+</head>
+<body>
+<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>新版 Excel 更新修正</h1></div></header>
+<main>
+<p class="notice">這次只需更新 Apps Script。支援獨立的「台中午餐桌次」分頁，同時參加兩個方案的人也能正確配對。原本的個別集合地點功能已包含。</p>
+<section class="reminder-card">
+<h2>1. 複製完整程式</h2>
+<button class="primary full" id="copy-apps" disabled>正在載入…</button>
+<p id="setup-status" role="status" class="field-hint"></p>
+</section>
+<section class="reminder-card">
+<h2>2. 更新原 Apps Script 部署</h2>
+<a class="text-button" href="https://script.google.com/home/projects/1qenRhxJ6T2KAYu7RRbbrTSbJy2A8m78xTJFRMTqGVBomhTSyYdqd8OyM/edit" target="_blank" rel="noopener noreferrer">開啟 Apps Script ↗</a>
+<ol><li>Code.gs 全選，貼上完整程式並儲存。</li><li>到「部署 → 管理部署作業 → 編輯」，選「新版本」，再按部署。沿用原本的網址。</li></ol>
+<p>Apps Script 版本應為 excel-refresh-20261116。Worker 沿用 pickup-20261113，不需重貼。</p>
+</section>
+<section class="reminder-card">
+<h2>3. 直接傳新版 Excel</h2>
+<p>將新版 .xlsx 傳給機器人，核對新增／更新／無變更人數及三個行程的桌次、車次，再按一次「確認匯入」。同一人會比對更新，新人會新增；不會整張刪掉重建。</p>
+<p>同一純數字員編只有前置零不同時（例如 0365 和 365），搭配唯一姓名識別為同一人，沿用原綁定識別碼。姓名相同但員編真正不同時，仍會列為衝突，避免誤覆蓋。</p>
+<p class="field-hint">名單中未列出的人員保留。已列出路線的桌次、車次按這次檔案更新。正式寫入前仍須按一次確認。</p>
+</section>
+</main>
+</body>
+</html>

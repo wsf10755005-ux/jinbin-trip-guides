@@ -10,7 +10,7 @@ const TRIP_FUSEN_ROUTES = ['R01-AC', 'R01-BD'];
 const TRIP_FUSEN_PENDING = '福森號梯次尚未設定，請聯絡旅遊承辦人。';
 
 function doGet() {
-  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'pickup-20261113' });
+  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'excel-refresh-20261116' });
 }
 
 function doPost(e) {
@@ -1448,6 +1448,11 @@ function tripRosterEmployeeId_(value) {
   return tripEmployeeId_(tripRoomValue_(value));
 }
 
+function tripRosterSameNumericId_(first, second) {
+  const a = tripText_(first), b = tripText_(second);
+  return /^\d+$/.test(a) && /^\d+$/.test(b) && a.replace(/^0+(?=\d)/, '') === b.replace(/^0+(?=\d)/, '');
+}
+
 function tripRosterMorningChoice_(value) {
   return tripR02MorningChoice_(tripRoomValue_(value));
 }
@@ -1740,12 +1745,22 @@ function tripRosterPreview_(ss, ownerHash, parsed, pendingTasks, planOnly) {
   const issues = (parsed.issues || []).slice(0, 200), assignments = [], samples = [];
   let issueCount = (parsed.issues || []).length, newCount = 0, updatedCount = 0, unchangedCount = 0;
   parsed.candidates.forEach(function (candidate) {
-    const key = tripText_(candidate.participantKey), normalizedName = tripRoomNormalizeName_(candidate.name);
+    let key = tripText_(candidate.participantKey);
+    const normalizedName = tripRoomNormalizeName_(candidate.name);
     let reason = '';
     if (!key) reason = candidate.dependent ? 'missing_name' : 'missing_employee_id';
     else if ((fileKeys[key] || []).length > 1) reason = 'duplicate_file_id';
     else if ((fileNames[normalizedName] || []).length > 1) reason = 'duplicate_file_name';
     let existing = keys[key] || [];
+    // Excel may display the same numeric employee ID with different zero
+    // padding. Keep the existing stable key so bindings and pickup overrides
+    // remain valid; never match genuinely different IDs by name alone.
+    if (!reason && !existing.length && !candidate.dependent && names[normalizedName] && names[normalizedName].length === 1) {
+      const sameName = names[normalizedName][0], existingKey = tripParticipantKey_(sameName.row);
+      if (tripRosterSameNumericId_(candidate.employeeId, sameName.row[0]) && (keys[existingKey] || []).length === 1) {
+        existing = [sameName]; key = existingKey;
+      }
+    }
     if (!existing.length && candidate.dependent && names[normalizedName] && names[normalizedName].length === 1 &&
         !tripEmployeeId_(names[normalizedName][0].row[0])) existing = names[normalizedName];
     if (!reason && existing.length > 1) reason = 'ambiguous_employee';
@@ -1785,7 +1800,7 @@ function tripRosterPreview_(ss, ownerHash, parsed, pendingTasks, planOnly) {
       return;
     }
     if (!changed) { unchangedCount++; return; }
-    assignments.push({ mode: 'update', rowNumber: entry.rowNumber, employeeId: candidate.employeeId || '', participantKey: key,
+    assignments.push({ mode: 'update', rowNumber: entry.rowNumber, employeeId: candidate.dependent ? '' : tripEmployeeId_(row[0]), participantKey: key,
       revision: tripRosterEmployeeRevision_(row, entry.formulas), fields: fields });
     updatedCount++;
     if (samples.length < 8) samples.push('更新 ' + (candidate.employeeId || '眷屬') + ' ' + candidate.name + ' → ' + tripRouteLabel_(fields[1]));
@@ -2505,7 +2520,8 @@ function tripDiningEmployeeSnapshot_(rows) {
 
 function tripDiningSheetScope_(table) {
   const name = tripText_(table && table.sheetName).normalize('NFKC');
-  const fusen = /阿里山|福(?:森|勝)號/.test(name), city = /台中.*南投|南投.*台中/.test(name);
+  const fusen = /阿里山|福(?:森|勝)號/.test(name);
+  const city = /台中.*南投|南投.*台中|(?:台中|南投)\s*(?:行程\s*)?(?:午餐|晚餐|早餐|用餐|桌次|車次|分房|房型)/.test(name);
   return fusen === city ? '' : fusen ? 'R01' : 'R02';
 }
 
@@ -2928,7 +2944,7 @@ function tripVehicleHeader_(value) {
 
 function tripVehicleSheetRoute_(name) {
   const label = tripText_(name).normalize('NFKC').replace(/\s+/g, '');
-  return /^(?:台中南投|南投台中)(?:行程|旅遊|車次|用車|乘車|$)/.test(label) ? 'R02' : '';
+  return tripDiningSheetScope_({ sheetName: label }) === 'R02' || /^(?:台中南投|南投台中)(?:行程|旅遊|車次|用車|乘車|$)/.test(label) ? 'R02' : '';
 }
 
 function tripVehicleCandidatesFromTables_(tables) {
