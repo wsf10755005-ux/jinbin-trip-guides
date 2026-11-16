@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>高鐵與遊覽車更新｜金賓員工旅遊</title>
+<link rel="stylesheet" href="admin.css?v=20261105">
+<script src="rail.js?v=transport-split-20261116" defer></script>
+</head>
+<body>
+<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>高鐵與遊覽車更新</h1></div></header>
+<main>
+<p class="notice">只需更新 Apps Script 一次。之後用相同格式上傳新版 Excel，不需要重新部署。原本的名單、桌次、車次與個別集合地點功能都已包含。</p>
+<section class="reminder-card">
+<h2>1. 複製完整程式</h2>
+<button class="primary full" id="copy-apps" disabled>正在載入…</button><p id="setup-status" role="status" class="field-hint"></p>
+</section>
+<section class="reminder-card">
+<h2>2. 更新原部署</h2>
+<a class="text-button" href="https://script.google.com/home/projects/1qenRhxJ6T2KAYu7RRbbrTSbJy2A8m78xTJFRMTqGVBomhTSyYdqd8OyM/edit" target="_blank" rel="noopener noreferrer">開啟 Apps Script ↗</a>
+<p>Code.gs 全選，貼完整程式並儲存。再到「部署 → 管理部署作業 → 編輯」，選「新版本」部署，沿用原本的網址。</p>
+<p class="field-hint">Apps Script 版本為 transport-split-20261116；Worker 沿用 pickup-20261113，不用重貼。</p>
+</section>
+<section class="reminder-card">
+<h2>高鐵 Excel 格式</h2>
+<p>保留四欄：姓名、座位號、高鐵時間、抵達目的地時間。可單獨傳 .xlsx，也可放在原名單的新分頁；分頁名稱不限。新增高鐵分頁後，原名單超過10個分頁也能讀取，上限為20個。</p>
+<p>姓名須與已匯入的報名名單相同。完整名單與高鐵表在同一本時，可一次匯入新人及高鐵資料。依報名名單的福森號梯次自動配對，A+B人員的台中南投遊覽車資料各自保留。</p>
+<p>「高鐵時間」「抵達目的地時間」可用 Excel 日期時間，或填 2027/01/03 08:30；只知道時刻可填 08:30。系統會保留提供的日期與時間，不會改成旅行日期。</p>
+<p>有高鐵班次號碼時，可另加「高鐵車次」欄。沒有班次號碼也能匯入座位和時間，不會拿座位號或上車站當成班次。缺少或空白的欄位保留已登錄資料。</p>
+<p>上傳後先核對預覽，按一次確認才會寫入。高鐵資料存於「高鐵安排」，遊覽車仍存於「乘車安排」。</p>
+</section>
+<section class="reminder-card">
+<h2>員工查詢</h2>
+<p>福森號：顯示「您的高鐵車次為：」及座位、發車／抵達時間，再顯示「您的遊覽車車次為：」。未登錄的資料顯示尚未安排。</p>
+<p>台中南投：只顯示「您的遊覽車車次為：」。</p>
+</section>
+</main>
+</body>
+</html>
