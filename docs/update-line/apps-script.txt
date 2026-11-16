@@ -10,7 +10,7 @@ const TRIP_FUSEN_ROUTES = ['R01-AC', 'R01-BD'];
 const TRIP_FUSEN_PENDING = '福森號梯次尚未設定，請聯絡旅遊承辦人。';
 
 function doGet() {
-  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'transport-split-20261116' });
+  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'import-latency-20261116' });
 }
 
 function doPost(e) {
@@ -2173,6 +2173,7 @@ function tripRoomConfirm_(ss, request) {
     if (!access) return tripStatus_('forbidden');
     const saved = tripRoomCacheRead_(request.importId, access.ownerHash);
     if (!saved) return tripStatus_('expired');
+    if (saved.kind === 'workbook' && saved.metadata && saved.metadata.stage === 'completed') return saved.metadata.result;
     if (saved.kind === 'workbook') return tripWorkbookConfirmSaved_(ss, saved, request.importId);
     if (saved.kind === 'roster') return tripRosterConfirmWithDining_(ss, saved, request.importId, access.ownerHash);
     if (['dining', 'vehicle'].includes(saved.kind)) return tripImportConfirmWithQueue_(ss, saved, request.importId, access.ownerHash);
@@ -2206,6 +2207,8 @@ function tripRoomCancel_(ss, request) {
     if (!access) return tripStatus_('forbidden');
     const saved = tripRoomCacheRead_(request.importId, access.ownerHash);
     if (!saved) return tripStatus_('expired');
+    if (saved.kind === 'workbook' && saved.metadata && saved.metadata.stage === 'completed') return {
+      success: true, status: 'ok', kind: 'workbook', summary: '這份資料已匯入完成，不能取消已完成的匯入。' };
     CacheService.getScriptCache().remove(tripRoomImportKey_(request.importId));
     if (saved.kind === 'workbook') return { success: true, status: 'ok', kind: 'workbook',
       summary: '已取消，本次名單、桌次與車次都沒有寫入。' };
@@ -2322,6 +2325,35 @@ function tripWorkbookImage_(ss, name) {
     snapshot: tripDigest_(JSON.stringify([values, formulas])) };
 }
 
+// Confirmation validates a single set of live snapshots, then reuses those
+// values in memory. This avoids rereading the same Sheets for every planner.
+function tripWorkbookSnapshotSs_(ss, images) {
+  const cache = Object.create(null), clone = function (rows) { return rows.map(function (r) { return r.slice(); }); };
+  images.forEach(function (image) { cache[image.name] = image; });
+  return { getSheetByName: function (name) {
+    let data = cache[name];
+    if (!data) {
+      const sheet = ss.getSheetByName(name);
+      if (!sheet) { cache[name] = { sheet: null }; return null; }
+      const range = sheet.getDataRange();
+      data = { sheet: sheet, displayed: range.getDisplayValues(), range: range }; cache[name] = data;
+    }
+    if (!data.sheet) return null;
+    const values = function () { if (!data.values) data.values = data.range.getValues(); return data.values; };
+    const formulas = function () { if (!data.formulas) data.formulas = data.range.getFormulas(); return data.formulas; };
+    return {
+      getDataRange: function () { return { getDisplayValues: function () { return clone(data.displayed); },
+        getValues: function () { return clone(values()); }, getFormulas: function () { return clone(formulas()); } }; },
+      getRange: function (row, column, height, width) {
+        const extract = function (rows) { return Array.from({ length: height || 1 }, function (_, r) {
+          return Array.from({ length: width || 1 }, function (_, c) { return (rows[row - 1 + r] || [])[column - 1 + c] ?? ''; });
+        }); };
+        return { getValues: function () { return extract(values()); }, getFormulas: function () { return extract(formulas()); } };
+      }
+    };
+  } };
+}
+
 function tripWorkbookProjectRows_(rows, assignments) {
   const result = rows.map(function (row) { return row.slice(); }), columns = [1, 2, 3, 4, 5, 6, 7, 8, 10];
   assignments.forEach(function (a) {
@@ -2426,15 +2458,16 @@ function tripWorkbookConfirmSaved_(ss, saved, importId) {
       !Array.isArray(meta.diningRoutes) || !Array.isArray(meta.vehicleRoutes) || !Array.isArray(meta.snapshots) || meta.snapshots.length !== 4 ||
       tripWorkbookPayloadHash_(meta) !== meta.payloadHash) return tripStatus_('invalid_request');
   const images = ['員工名單', '用餐安排', '乘車安排', '高鐵安排'].map(function (name) { return tripWorkbookImage_(ss, name); });
+  const readSs = tripWorkbookSnapshotSs_(ss, images);
   if (images.some(function (image, i) { return image.snapshot !== meta.snapshots[i]; }) ||
-      JSON.stringify(tripDiningRoutes_(ss).map(function (r) { return r.id; })) !== JSON.stringify(meta.routes)) return tripStatus_('stale');
+      JSON.stringify(tripDiningRoutes_(readSs).map(function (r) { return r.id; })) !== JSON.stringify(meta.routes)) return tripStatus_('stale');
   const roster = meta.roster.map(tripWorkbookUnpackRoster_);
   if (roster.length) {
-    const valid = tripRosterConfirmSaved_(ss, { assignments: roster }, importId, true);
+    const valid = tripRosterConfirmSaved_(readSs, { assignments: roster }, importId, true);
     if (valid.status !== 'ok') return valid;
   }
-  const employeeData = tripRosterEmployeeData_(ss);
-  const projected = tripWorkbookProjectedSs_(ss, employeeData.table.headers, tripWorkbookProjectRows_(employeeData.table.rows, roster));
+  const employeeData = tripRosterEmployeeData_(readSs);
+  const projected = tripWorkbookProjectedSs_(readSs, employeeData.table.headers, tripWorkbookProjectRows_(employeeData.table.rows, roster));
   const dining = tripDiningWorkbookPlan_(projected, { issues: [], candidates: meta.dining.map(function (r) {
     return { name: r[1], routeId: r[2], table: r[3], seat: r[4], diet: r[5] };
   }) });
@@ -2462,13 +2495,13 @@ function tripWorkbookConfirmSaved_(ss, saved, importId) {
     writes.push({ image: images[0], rows: [headers].concat(rows) });
   }
   if (meta.diningRoutes.length) writes.push({ image: images[1], columnLimit: TRIP_DINING_HEADERS.length, rows: [TRIP_DINING_HEADERS].concat(
-    tripDiningData_(ss).rows.filter(function (r) { return !meta.diningRoutes.includes(r[1]) && r.some(Boolean); }),
+    tripDiningData_(readSs).rows.filter(function (r) { return !meta.diningRoutes.includes(r[1]) && r.some(Boolean); }),
     dining.assignments.map(function (a) { return [a.participantKey, a.routeId, a.table, a.seat, a.name, a.diet]; })) });
   if (meta.vehicleRoutes.length) writes.push({ image: images[2], columnLimit: TRIP_VEHICLE_HEADERS.length, rows: [TRIP_VEHICLE_HEADERS].concat(
-    tripVehicleData_(ss).rows.filter(function (r) { return !meta.vehicleRoutes.includes(r[1]) && r.some(Boolean); }),
+    tripVehicleData_(readSs).rows.filter(function (r) { return !meta.vehicleRoutes.includes(r[1]) && r.some(Boolean); }),
     vehicle.assignments.map(function (a) { return [a.participantKey, a.routeId, a.vehicle, a.name]; })) });
   if (rail.assignments.length) writes.push({ image: images[3], columnLimit: TRIP_RAIL_HEADERS.length, rows: [TRIP_RAIL_HEADERS].concat(
-    tripVehicleData_(ss, '高鐵安排').rows.filter(function (row) {
+    tripVehicleData_(readSs, '高鐵安排').rows.filter(function (row) {
       return !rail.assignments.some(function (a) { return a.participantKey === row[0] && a.routeId === row[1]; });
     }), rail.assignments.map(function (a) { return [a.participantKey, a.routeId, a.vehicle, a.name, a.seat, a.departure, a.arrival]; })) });
   try {
@@ -2494,12 +2527,18 @@ function tripWorkbookConfirmSaved_(ss, saved, importId) {
       summary: restored ? '整份 Excel 匯入未完成，已回復本次寫入。請重新傳送檔案再試一次。' :
         '整份 Excel 匯入未完成，部分資料無法自動回復。請先聯絡管理人員核對名單、用餐安排、乘車安排與高鐵安排，再重新匯入。' };
   }
-  try { CacheService.getScriptCache().remove(tripRoomImportKey_(importId)); } catch (ignored) {}
-  return { success: true, status: 'ok', kind: 'workbook',
+  const result = { success: true, status: 'ok', kind: 'workbook',
     summary: '整份 Excel 已匯入完成！\n名單：新增 ' + meta.counts.new + ' 人、更新 ' + meta.counts.updated +
       ' 人\n桌次：' + meta.dining.length + ' 筆\n車次：' + meta.vehicle.length + ' 筆' +
       (meta.rail.length ? '\n高鐵：' + meta.rail.length + ' 筆' : '') + '\n不需要再選擇行程或重傳同一份檔案。',
     counts: meta.counts, diningCount: meta.dining.length, vehicleCount: meta.vehicle.length, railCount: meta.rail.length };
+  // A client can lose the response after the write finishes. Keep a short,
+  // owner-bound receipt so pressing the same confirmation cannot reapply it.
+  try {
+    CacheService.getScriptCache().put(tripRoomImportKey_(importId), JSON.stringify({ version: 2, kind: 'workbook', ownerHash: saved.ownerHash,
+      expiresAt: Date.now() + TRIP_ROOM_IMPORT_TTL_SECONDS * 1000, assignments: [], metadata: { stage: 'completed', result: result } }), TRIP_ROOM_IMPORT_TTL_SECONDS);
+  } catch (ignored) { try { CacheService.getScriptCache().remove(tripRoomImportKey_(importId)); } catch (alsoIgnored) {} }
+  return result;
 }
 
 function tripDiningRoutes_(ss) {

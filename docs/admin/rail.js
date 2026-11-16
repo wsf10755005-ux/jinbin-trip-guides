@@ -4,7 +4,7 @@
   fetch('../update-line/apps-script.txt?v=transport-split-20261116', { cache: 'no-store' })
     .then(r => { if (!r.ok) throw Error(); return r.text(); })
     .then(text => {
-      if (!text.includes("build: 'transport-split-20261116'") || !text.includes('tripRailCandidatesFromTables_')) throw Error();
+      if (!text.includes('function doPost(') || !text.includes('tripRailCandidatesFromTables_')) throw Error();
       source = text; button.disabled = false; button.textContent = '複製完整 Apps Script 程式';
     }).catch(() => { button.textContent = '載入失敗，請重新整理'; });
   button.addEventListener('click', async () => {

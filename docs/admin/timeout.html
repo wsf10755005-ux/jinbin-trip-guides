@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>匯入回覆逾時修正｜金賓員工旅遊</title>
+<link rel="stylesheet" href="admin.css?v=20261105">
+<script src="timeout.js?v=import-latency-20261116" defer></script>
+</head>
+<body>
+<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>匯入回覆逾時修正</h1></div></header>
+<main>
+<p class="notice">這次需要更新 Apps Script 和 Worker，兩端版本均為 import-latency-20261116。原來的高鐵、遊覽車、名單、桌次及個別集合地點功能都已包含。</p>
+<section class="reminder-card">
+<h2>1. 更新 Apps Script</h2>
+<button class="primary full" id="copy-apps" disabled>正在載入…</button>
+<a class="text-button" href="https://script.google.com/home/projects/1qenRhxJ6T2KAYu7RRbbrTSbJy2A8m78xTJFRMTqGVBomhTSyYdqd8OyM/edit" target="_blank" rel="noopener noreferrer">開啟 Apps Script ↗</a>
+<p>Code.gs 全選，貼上完整程式並儲存。再到「部署 → 管理部署作業 → 編輯」，選「新版本」部署，沿用原網址與指令碼屬性。</p>
+</section>
+<section class="reminder-card">
+<h2>2. 更新 Worker</h2>
+<button class="primary full" id="copy-worker" disabled>正在載入…</button>
+<a class="text-button" href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">開啟 Cloudflare ↗</a>
+<p>employee-trip-line-bot → 編輯程式碼，原程式全選，貼上完整程式，再按部署。密鑰與環境變數保留。</p>
+</section>
+<p id="setup-status" role="status" class="field-hint"></p>
+<section class="reminder-card">
+<h2>本次修正</h2>
+<p>確認匯入的上游等待由12秒延長至24秒，並保留傳送LINE回覆的時間。確認時一次讀取資料快照，後續驗證在記憶體重用，減少來回讀取試算表。</p>
+<p>新版產生的匯入確認，成功後會保留10分鐘的完成紀錄。若回覆遺失，同一位管理員再按原確認按鈕，只讀回已完成結果，不重複寫入。取消已完成的匯入也不會回復或刪除資料。</p>
+<p>若仍等待逾時，會提示資料可能仍在處理；不會再把匯入問題說成「無法取得行程」。程式不會自動重試寫入。</p>
+<p class="field-hint">逾時不一定表示寫入失敗。舊版曾逾時的匯入，應先核對資料庫；本次部署不需要刪掉名單重建。</p>
+</section>
+</main>
+</body>
+</html>

@@ -96,14 +96,19 @@ async function handleEvent(event, env) {
     return;
   }
   let text;
+  const requestText = event.type === 'postback' ? (event.postback?.data || '') :
+    typeof event.message?.text === 'string' ? event.message.text.trim() : '';
+  const importConfirmation = /^room-import:confirm:[A-Za-z0-9_-]{16,80}$/.test(requestText);
   try {
     text = event.source?.type !== 'user' || !event.source.userId
       ? '為保護個人資料，請在官方帳號的一對一聊天室查詢行程。'
-      : await buildReply(event.type === 'postback' ? (event.postback?.data || '') : event.message.text.trim(), event.source.userId, env, now + 18000);
+      : await buildReply(requestText, event.source.userId, env, now + (importConfirmation ? 26000 : 18000));
   } catch (error) {
     // Never log request bodies, API responses, names, user IDs, tokens or URLs.
     const code = logApiError('Employee API request failed', error);
-    text = `${RETRY}\n參考代碼：${code}`;
+    text = importConfirmation && code === 'APPS_TIMEOUT'
+      ? `匯入回覆等待逾時，資料可能仍在處理。請勿重傳檔案；稍後可再按原「確認匯入」查詢已完成結果。\n參考代碼：${code}`
+      : `${RETRY}\n參考代碼：${code}`;
   }
   let messages;
   try {
@@ -117,7 +122,7 @@ async function handleEvent(event, env) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` },
       body: JSON.stringify({ replyToken: event.replyToken, messages }),
-      signal: AbortSignal.timeout(8000)
+      signal: AbortSignal.timeout(Math.max(1, Math.min(8000, now + 29000 - Date.now())))
     });
     if (!response.ok) console.error('LINE reply failed', response.status);
     else if (event.source?.type === 'user' && event.source.userId && env.APPS_SCRIPT_URL && env.API_SECRET) {
@@ -433,7 +438,7 @@ async function appsScript(env, action, fields, deadline) {
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw new EmployeeApiError('APPS_TIMEOUT');
   let response;
-  const timeout = action === 'roomAdmin' && fields?.operation === 'previewFile' ? 24000 : 12000;
+  const timeout = action === 'roomAdmin' && ['previewFile', 'confirm'].includes(fields?.operation) ? 24000 : 12000;
   try {
     response = await fetch(url.toString(), {
     method: 'POST',
@@ -678,7 +683,7 @@ async function handleAdminRequest(request, env) {
   if (request.method === 'OPTIONS') return adminResponse(null, 204);
   const path = new URL(request.url).pathname;
   if (path === '/admin/health' && request.method === 'GET') {
-    return adminResponse({ service: 'employee-trip', build: 'pickup-20261113',
+    return adminResponse({ service: 'employee-trip', build: 'import-latency-20261116',
       adminConfigured: typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.trim().length >= 12 });
   }
   if (!['/admin/login', '/admin/reminders'].includes(path)) return adminResponse({ error: '找不到此功能。' }, 404);
