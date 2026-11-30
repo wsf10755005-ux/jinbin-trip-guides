@@ -10,7 +10,7 @@ const TRIP_FUSEN_ROUTES = ['R01-AC', 'R01-BD'];
 const TRIP_FUSEN_PENDING = '福森號梯次尚未設定，請聯絡旅遊承辦人。';
 
 function doGet() {
-  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'import-latency-20261116' });
+  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'import-footer-20261130' });
 }
 
 function doPost(e) {
@@ -2652,10 +2652,35 @@ function tripDiningCandidatesFromTables_(tables) {
         tableColumns[column] = { table: table, context: context, groupKey: groupKey };
       }
     }
+    const diningColumns = Object.keys(tableColumns), participantCounts = Object.create(null);
+    const repeatedDiningHeader = function (row) {
+      if (!['桌次人數', '桌次', '桌號', '人數'].includes(tripRoomHeaderKey_(row[header.start]))) return false;
+      const populated = diningColumns.filter(function (column) { return !!tripText_(row[Number(column)]); });
+      return populated.length > 0 && populated.every(function (column) { return tripRoomValue_(row[Number(column)]) === tableColumns[column].table; });
+    };
+    let lastDiningNameRow = header.row;
+    if (header.horizontal) rows.forEach(function (row, index) {
+      if (index > header.row && !repeatedDiningHeader(row || []) && diningColumns.some(function (column) {
+        const value = tripText_((row || [])[Number(column)]).normalize('NFKC');
+        return value && !/^\d+$/.test(value);
+      })) lastDiningNameRow = index;
+    });
     for (let i = header.row + 1; i < rows.length; i++) {
       const row = rows[i] || [], source = '工作表' + (sheetIndex + 1) + ' 第' + (i + 1) + '列';
       const ordinal = header.horizontal ? row[header.start] : '';
-      if (header.horizontal && ['合計', '總計', '人數', '桌次', '桌號', '備註'].includes(tripRoomHeaderKey_(ordinal))) continue;
+      if (header.horizontal) {
+        const ordinalKey = tripRoomHeaderKey_(ordinal);
+        const populatedColumns = diningColumns.filter(function (column) { return !!tripText_(row[Number(column)]); });
+        // Travel-agency tables may end with an unlabelled row of per-table counts.
+        // Only skip verified counts after the final name; numeric typos must still fail validation.
+        const numericSummary = populatedColumns.length > 0 && i > lastDiningNameRow &&
+          (!tripText_(ordinal) || ['合計', '總計', '人數', '合計人數', '總人數', '每桌人數', '各桌人數', '人數合計'].includes(ordinalKey)) &&
+          populatedColumns.every(function (column) {
+            const value = tripText_(row[Number(column)]).normalize('NFKC');
+            return /^\d+$/.test(value) && Number(value) === (participantCounts[column] || 0);
+          });
+        if (numericSummary || repeatedDiningHeader(row)) continue;
+      }
       const append = function (rawName, rawTable, rawSeat, duplicate, column, context) {
         if (!tripText_(rawName)) return;
         let nameText = tripText_(rawName).normalize('NFKC');
@@ -2676,6 +2701,7 @@ function tripDiningCandidatesFromTables_(tables) {
           if (routeScope) candidate.routeScope = routeScope;
           if (context) candidate.context = context;
           candidates.push(candidate);
+          if (header.horizontal) participantCounts[column] = (participantCounts[column] || 0) + 1;
         }
         if (candidates.length + issues.length > TRIP_ROOM_IMPORT_MAX_ASSIGNMENTS) throw new Error('Too many dining rows');
       };
