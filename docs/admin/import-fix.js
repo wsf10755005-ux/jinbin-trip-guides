@@ -2,10 +2,10 @@
   const status = document.getElementById('setup-status');
   const button = document.getElementById('copy-apps');
   let source = '';
-  fetch('../update-line/apps-script.txt?v=import-footer-20261130', { cache: 'no-store' })
+  fetch('../update-line/apps-script.txt?v=transport-labels-20261208', { cache: 'no-store' })
     .then(response => { if (!response.ok) throw Error(); return response.text(); })
     .then(text => {
-      if (!text.includes("build: 'import-footer-20261130'")) throw Error();
+      if (!text.includes("build: 'transport-labels-20261208'")) throw Error();
       source = text;
       button.disabled = false;
       button.textContent = '複製完整 Apps Script 程式';

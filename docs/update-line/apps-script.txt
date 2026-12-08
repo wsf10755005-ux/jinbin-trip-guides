@@ -10,7 +10,7 @@ const TRIP_FUSEN_ROUTES = ['R01-AC', 'R01-BD'];
 const TRIP_FUSEN_PENDING = '福森號梯次尚未設定，請聯絡旅遊承辦人。';
 
 function doGet() {
-  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'import-footer-20261130' });
+  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'transport-labels-20261208' });
 }
 
 function doPost(e) {
@@ -3360,15 +3360,16 @@ function tripVehicleReply_(ss, access, routeIds) {
     if (routeRows.length) {
       if (assignments.length === 1 && tripRoomNormalizeName_(assignments[0][3]) === tripRoomNormalizeName_(own[1])) vehicle = tripRoomValue_(assignments[0][2]);
     } else if (ownRoutes.length === 1) vehicle = tripRoomValue_(own[6]);
-    let text = '您的遊覽車車次為：' + (vehicle || '尚未安排');
+    const vehicleLabel = TRIP_FUSEN_ROUTES.includes(routeId) ? '您抵達嘉義的遊覽車車次為：' : '您的行程車次為：';
+    let text = vehicleLabel + (vehicle || '尚未安排');
     if (TRIP_FUSEN_ROUTES.includes(routeId)) {
       const trains = rail.rows.filter(function (row) { return row[0] === key && row[1] === routeId; });
       const train = trains.length === 1 && tripRoomNormalizeName_(trains[0][3]) === tripRoomNormalizeName_(own[1]) ? trains[0] : null;
       const details = train ? [[4, '座位號'], [5, '高鐵時間'], [6, '抵達目的地時間']].filter(function (item) {
         return !!tripText_(train[item[0]]);
       }).map(function (item) { return item[1] + '：' + tripMessageText_(train[item[0]], 100); }) : [];
-      text = '您的高鐵車次為：' + (train ? tripMessageText_(train[2], 100) || (details.length ? '' : '尚未安排') : '尚未安排') +
-        (details.length ? '\n' + details.join('\n') : '') + '\n' + text;
+      text += '\n高鐵車次為：' + (train ? tripMessageText_(train[2], 100) || (details.length ? '' : '尚未安排') : '尚未安排') +
+        (details.length ? '\n' + details.join('\n') : '');
     }
     if (routeIds.length > 1) text = '【' + tripRouteLabel_(routeId) + '】\n' + text;
     sections.push(text);

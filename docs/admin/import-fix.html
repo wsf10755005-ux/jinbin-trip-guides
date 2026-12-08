@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<title>Excel 桌次匯入修正｜金賓員工旅遊</title>
+<title>車次顯示文字更新｜金賓員工旅遊</title>
 <link rel="stylesheet" href="admin.css?v=20261105">
-<script src="import-fix.js?v=import-footer-20261130" defer></script>
+<script src="import-fix.js?v=transport-labels-20261208" defer></script>
 </head>
 <body>
-<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>Excel 桌次匯入修正</h1></div></header>
+<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>車次顯示文字更新</h1></div></header>
 <main>
-<p class="notice">這次更新 Apps Script，版本為 import-footer-20261130。</p>
+<p class="notice">這次更新 Apps Script，版本為 transport-labels-20261208。</p>
 <section class="reminder-card">
 <h2>更新程式</h2>
 <button class="primary full" id="copy-apps" disabled>正在載入…</button>
@@ -20,9 +20,13 @@
 </section>
 <p id="setup-status" role="status" class="field-hint"></p>
 <section class="reminder-card">
-<h2>本次修正</h2>
-<p>桌次表末尾的每桌人數統計，例如 9、10 人，原本會被誤認成人名。新版會辨識整列人數統計，避免出現這類「姓名格式錯誤」。</p>
-<p>部署完成後，重新傳送最新版 Excel，核對預覽後再確認匯入。</p>
+<h2>車次顯示方式</h2>
+<p>台中南投顯示一項：</p>
+<p>您的行程車次為：第一車</p>
+<p>阿里山兩梯次各顯示兩項：</p>
+<p>您抵達嘉義的遊覽車車次為：1-1車<br>高鐵車次為：0813</p>
+<p>以上車號為格式範例。兩個行程都參加的人會分行程顯示全部三項；已登錄的高鐵座位與時間也會接著顯示。</p>
+<p>部署完成後，直接在 LINE 點「車次」查詢即可。</p>
 </section>
 </main>
 </body>
