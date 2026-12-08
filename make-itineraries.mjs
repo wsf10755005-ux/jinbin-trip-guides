@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { buildFusenPosters } from './fusen-guides.mjs';
+const onlyR02 = process.argv.includes('--r02-only');
 const all=JSON.parse(fs.readFileSync(new URL('./itineraries.json',import.meta.url),'utf8'));
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 for(const [id,r]of Object.entries(all)){
@@ -9,5 +10,5 @@ const html=`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><met
 </style></head><body class="${id}"><main class="poster" id="poster"><header class="hero"><div><p class="eyebrow">JINBIN TRAVEL · ${r.code}</p><h1>${r.title}</h1><p class="sub">${r.subtitle}</p><p class="date">${r.dates}</p></div><img src="../assets/${id}-cover.webp" alt="旅行風景插畫"></header><div class="facts"><span class="fact gold">${r.duration}</span><span class="fact">${r.transport}</span><span class="fact">金賓汽車員工旅遊</span></div><div class="notice">${r.notice}</div>${r.days.map((d,i)=>`<section class="day"><header class="day-head"><span class="day-num">0${i+1}</span><div><h2>${d.title}</h2><p class="route">${d.route}</p></div><span class="day-date">${d.label}</span></header><div class="events">${d.events.map(e=>`<div class="event"><div class="time">${esc(e[0])}</div><div><h3 class="${e[1].length>16?'long':''}">${esc(e[1])}</h3><p class="detail">${esc(e[2])}</p></div></div>`).join('')}</div>${d.stay?`<div class="stay">${d.stay}</div>`:''}<div class="meals">${d.meals}</div></section>`).join('')}<footer class="foot"><div><strong>時間以領隊最新通知為準</strong><br>${r.source}</div><div>封面為旅遊意象插畫<br>個人房號、桌次請回 LINE 查詢</div></footer></main></body></html>`;
 fs.writeFileSync(new URL(`./docs/${id}/itinerary.html`,import.meta.url),html);
 }
-buildFusenPosters();
-console.log('Built two Fusen posters, a batch overview and R02 itinerary.');
+if (!onlyR02) buildFusenPosters();
+console.log(onlyR02 ? 'Built R02 itinerary.' : 'Built two Fusen posters, a batch overview and R02 itinerary.');
