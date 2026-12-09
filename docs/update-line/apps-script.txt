@@ -145,10 +145,10 @@ function tripTransportSettings_(ss) {
 function tripActiveTransportRouteIdsFromRows_(routeIds, routeRows, now, settings) {
   if (!Array.isArray(routeIds) || !routeIds.includes('R02') ||
       !routeIds.some(function (id) { return id === 'R01' || TRIP_FUSEN_ROUTES.includes(id); })) return routeIds;
+  const fusen = routeIds.filter(function (id) { return id === 'R01' || TRIP_FUSEN_ROUTES.includes(id); });
   const clock = now === undefined ? Date.now() : now;
-  if (!Number.isFinite(clock)) return routeIds;
-  return routeIds.filter(function (id) {
-    if (id !== 'R01' && !TRIP_FUSEN_ROUTES.includes(id)) return true;
+  if (!Number.isFinite(clock)) return fusen;
+  const activeFusen = fusen.filter(function (id) {
     if (settings && !settings.valid) return true;
     const overrides = settings ? settings.rows.filter(function (row) { return tripText_(row[0]) === id; }) : [];
     if (overrides.length > 1) return true;
@@ -163,6 +163,7 @@ function tripActiveTransportRouteIdsFromRows_(routeIds, routeRows, now, settings
     // dates preserve the registered route, and Fusen-only people keep history.
     return switchAt === null || clock < switchAt;
   });
+  return activeFusen.length ? activeFusen : ['R02'];
 }
 
 function tripActiveTransportRouteIds_(ss, routeIds, now) {
@@ -255,7 +256,9 @@ function tripPortal_(ss, body) {
   const access = tripLookup_(ss, body.lineUserId, true);
   if (access.status !== 'approved') return access;
   const routeIds = access.employee.routeIds || tripEmployeeRouteIds_(access.employee.routeId);
-  const transportRoutes = access.menuVariant === 'standard' && routeIds.includes('R02') ? ['R02'] : routeIds;
+  const dualTransport = routeIds.includes('R02') && routeIds.some(function (id) { return id === 'R01' || TRIP_FUSEN_ROUTES.includes(id); });
+  const transportRoutes = dualTransport ? (access.menuVariant === 'standard' ? ['R02'] :
+    routeIds.filter(function (id) { return id === 'R01' || TRIP_FUSEN_ROUTES.includes(id); })) : routeIds;
   const finish = function (result) {
     if (result && result.status === 'approved') result.menuVariant = access.menuVariant;
     return result;
