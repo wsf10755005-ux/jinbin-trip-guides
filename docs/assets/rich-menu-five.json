@@ -1,0 +1,28 @@
+{
+  "size": { "width": 2500, "height": 1686 },
+  "selected": true,
+  "name": "金賓員工旅遊福森號選單",
+  "chatBarText": "旅遊服務・點我收合",
+  "areas": [
+    {
+      "bounds": { "x": 0, "y": 0, "width": 833, "height": 843 },
+      "action": { "type": "message", "label": "行程", "text": "行程" }
+    },
+    {
+      "bounds": { "x": 833, "y": 0, "width": 833, "height": 843 },
+      "action": { "type": "message", "label": "遊覽車車次", "text": "遊覽車車次" }
+    },
+    {
+      "bounds": { "x": 1666, "y": 0, "width": 834, "height": 843 },
+      "action": { "type": "message", "label": "桌次", "text": "桌次" }
+    },
+    {
+      "bounds": { "x": 0, "y": 843, "width": 1250, "height": 843 },
+      "action": { "type": "message", "label": "高鐵車次", "text": "高鐵車次" }
+    },
+    {
+      "bounds": { "x": 1250, "y": 843, "width": 1250, "height": 843 },
+      "action": { "type": "message", "label": "旅遊攻略", "text": "旅遊攻略" }
+    }
+  ]
+}

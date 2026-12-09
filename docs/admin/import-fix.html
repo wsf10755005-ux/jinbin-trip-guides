@@ -3,30 +3,48 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<title>車次顯示文字更新｜金賓員工旅遊</title>
+<title>交通選單與切換時間設定｜金賓員工旅遊</title>
 <link rel="stylesheet" href="admin.css?v=20261105">
-<script src="import-fix.js?v=transport-labels-20261208" defer></script>
+<script src="import-fix.js?v=transport-menu-20261209" defer></script>
 </head>
 <body>
-<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>車次顯示文字更新</h1></div></header>
+<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>交通選單與切換時間設定</h1></div></header>
 <main>
-<p class="notice">這次更新 Apps Script，版本為 transport-labels-20261208。</p>
+<p class="notice">本次版本：transport-menu-20261209。請依序更新 Apps Script 和 Cloudflare Worker。</p>
 <section class="reminder-card">
-<h2>更新程式</h2>
+<h2>1．更新 Apps Script</h2>
 <button class="primary full" id="copy-apps" disabled>正在載入…</button>
 <a class="text-button" href="https://script.google.com/home/projects/1qenRhxJ6T2KAYu7RRbbrTSbJy2A8m78xTJFRMTqGVBomhTSyYdqd8OyM/edit" target="_blank" rel="noopener noreferrer">開啟 Apps Script ↗</a>
 <p>開啟 Code.gs，全選原程式，貼上完整程式並儲存。</p>
 <p>到「部署 → 管理部署作業 → 編輯」，選擇「新版本」後按「部署」，沿用原本的網址。</p>
 </section>
+<section class="reminder-card">
+<h2>2．更新 Cloudflare Worker</h2>
+<button class="primary full" id="copy-worker" disabled>正在載入…</button>
+<a class="text-button" href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">開啟 Cloudflare ↗</a>
+<p>開啟 employee-trip-line-bot，進入「編輯程式碼」。</p>
+<p>在 index.js 全選原程式，貼上完整 Worker 程式，再按「部署」。</p>
+<p class="field-hint">兩邊部署完成後，系統會在約 1 分鐘內開始自動套用對應選單，不必另外上傳選單圖片。</p>
+</section>
 <p id="setup-status" role="status" class="field-hint"></p>
 <section class="reminder-card">
-<h2>車次顯示方式</h2>
-<p>台中南投顯示一項：</p>
-<p>您的行程車次為：第一車</p>
-<p>阿里山兩梯次各顯示兩項：</p>
-<p>您抵達嘉義的遊覽車車次為：1-1車<br>高鐵車次為：0813</p>
-<p>以上車號為格式範例。兩個行程都參加的人會分行程顯示全部三項；已登錄的高鐵座位與時間也會接著顯示。</p>
-<p>部署完成後，直接在 LINE 點「車次」查詢即可。</p>
+<h2>3．確認部署版本</h2>
+<button class="secondary full" id="check-build">檢查兩邊部署版本</button>
+<p id="health-status" role="status" class="field-hint" style="white-space:pre-line">部署完成後，可按上方按鈕確認。</p>
+</section>
+<section class="reminder-card">
+<h2>手機調整交通切換時間</h2>
+<a class="text-button" href="https://docs.google.com/spreadsheets/d/1G8WiHGhHtCXHHdpuIJYJ0kt97RmokG831ETA1bTs7ss/edit#gid=114" target="_blank" rel="noopener noreferrer">開啟「交通切換設定」試算表 ↗</a>
+<p>C2 是福森號第 1 梯次，C3 是第 2 梯次。兩格目前都是 <strong>2027-01-05 00:00</strong>，時間以台灣時間為準。</p>
+<p>修改 C 欄「切換時間」即可，請用 <strong>yyyy-MM-dd HH:mm</strong> 格式，例如 2027-01-05 00:00。請保留原本的路線 ID。</p>
+<p>想重複測試時，填過去的時間，兩方案都參加的人就會改為只查台中南投車次；填未來的時間，則恢復兩方案的交通查詢。選單約 1 分鐘後開始更新，也可在 LINE 查詢確認。</p>
+<p class="field-hint">這個設定只調整交通查詢與對應按鈕。行程、桌次、旅遊攻略仍會一起顯示；只參加福森號的人仍保留福森號交通查詢。</p>
+</section>
+<section class="reminder-card">
+<h2>更新後的選單</h2>
+<p>福森號參加者：行程、遊覽車車次、桌次、高鐵車次、旅遊攻略。</p>
+<p>台中南投參加者：行程、車次、桌次、旅遊攻略。</p>
+<p>遊覽車與高鐵分開查詢；高鐵已登錄的座位與時間會顯示在「高鐵車次」。房號查詢已移除。</p>
 </section>
 </main>
 </body>

@@ -1,6 +1,9 @@
 const TABLE_PLACEHOLDERS = {"/images/table-black.png":"iVBORw0KGgoAAAANSUhEUgAAAyAAAAJYCAIAAAAVFBUnAAAFi0lEQVR4nO3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIBXA/yTAAFLZiwOAAAAAElFTkSuQmCC","/images/table-white.png":"iVBORw0KGgoAAAANSUhEUgAAAyAAAAJYCAIAAAAVFBUnAAAKqElEQVR4nO3WQQkAMAzAwPo3vZoIDMqdgjwzDwCA1PwOAAC4xmABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAzGABAMQMFgBAbAFY5E9dFFEQ0wAAAABJRU5ErkJggg=="};
 const HELP = '請輸入全名，如:王少甫';
-const BIND_SUCCESS = '綁定成功！\n\n本次兩方案集合地點都在「金賓汽車頂湖廠」\nhttps://share.google/D0maFrCaCc2iNcHVA\n\n請點選下方選單查詢行程、車次、桌次、房號或旅遊攻略。';
+const BIND_SUCCESS = '綁定成功！\n\n本次兩方案集合地點都在「金賓汽車頂湖廠」\nhttps://share.google/D0maFrCaCc2iNcHVA\n\n請點選下方選單查詢行程、車次、桌次或旅遊攻略。';
+const FUSEN_RICH_MENU_ID = 'richmenu-9664a7bac3775f4da3ba0ad127b3332b';
+const STANDARD_RICH_MENU_ID = 'richmenu-84cce62bcad0e047c49958145c5018f8';
+let transportDefaultVerified = false;
 const FUSEN_ASSIGNMENT_PENDING = '福森號梯次尚未設定，請聯絡旅遊承辦人。';
 const RETRY = '目前無法取得行程，請稍後再試。';
 const NAME_REQUIRED = '請先綁定帳號才能查詢喔～';
@@ -53,7 +56,10 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    const work = deliverReminders(env).catch(error => logApiError('Reminder run failed', error));
+    const work = Promise.all([
+      deliverReminders(env).catch(error => logApiError('Reminder run failed', error)),
+      refreshTransportMenus(env).catch(error => logApiError('Transport menu refresh failed', error))
+    ]);
     if (ctx?.waitUntil) ctx.waitUntil(work);
     else await work;
   }
@@ -96,13 +102,15 @@ async function handleEvent(event, env) {
     return;
   }
   let text;
+  const menuContext = {};
   const requestText = event.type === 'postback' ? (event.postback?.data || '') :
     typeof event.message?.text === 'string' ? event.message.text.trim() : '';
   const importConfirmation = /^room-import:confirm:[A-Za-z0-9_-]{16,80}$/.test(requestText);
+  const importRequest = /^(?:room-import:|dining-import:|房號批次更新(?:\s|$))/u.test(requestText);
   try {
     text = event.source?.type !== 'user' || !event.source.userId
       ? '為保護個人資料，請在官方帳號的一對一聊天室查詢行程。'
-      : await buildReply(requestText, event.source.userId, env, now + (importConfirmation ? 26000 : 18000));
+      : await buildReply(requestText, event.source.userId, env, now + (importConfirmation ? 26000 : 18000), menuContext);
   } catch (error) {
     // Never log request bodies, API responses, names, user IDs, tokens or URLs.
     const code = logApiError('Employee API request failed', error);
@@ -125,8 +133,8 @@ async function handleEvent(event, env) {
       signal: AbortSignal.timeout(Math.max(1, Math.min(8000, now + 29000 - Date.now())))
     });
     if (!response.ok) console.error('LINE reply failed', response.status);
-    else if (event.source?.type === 'user' && event.source.userId && env.APPS_SCRIPT_URL && env.API_SECRET) {
-      try { await syncGuideMenu(event.source.userId, env); }
+    else if (!importRequest && event.source?.type === 'user' && event.source.userId && env.APPS_SCRIPT_URL && env.API_SECRET) {
+      try { await syncGuideMenu(event.source.userId, env, menuContext.variant); }
       catch (error) { logApiError('Guide menu sync failed', error); }
     }
   } catch { console.error('LINE reply request failed'); }
@@ -398,16 +406,28 @@ async function handleRoomFileEvent(event, env, now) {
   }
 }
 
-async function syncGuideMenu(lineUserId, env) {
-  // Per-user four-button menus override the five-button default. Remove every
-  // old assignment; all five actions still resolve through the protected portal.
+async function syncGuideMenu(lineUserId, env, variant) {
+  // The default is the four-button menu. Only approved Fusen participants get
+  // the separate high-speed rail button; every query still checks binding.
+  if (!['fusen', 'standard'].includes(variant)) {
+    const access = await appsScript(env, 'lookup', { lineUserId }, Date.now() + 12000);
+    const routes = Array.isArray(access.employee?.routeIds) ? access.employee.routeIds
+      : typeof access.employee?.routeId === 'string' ? access.employee.routeId.split(',') : [];
+    variant = access.status === 'approved' && ['fusen', 'standard'].includes(access.menuVariant)
+      ? access.menuVariant
+      : access.status === 'approved' && routes.some(route => ['R01', 'R01-AC', 'R01-BD'].includes(route)) ? 'fusen' : 'standard';
+  }
   const endpoint = `https://api.line.me/v2/bot/user/${encodeURIComponent(lineUserId)}/richmenu`;
-  const response = await fetch(endpoint, {
-    method: 'DELETE',
+  const richMenuId = env.FUSEN_RICH_MENU_ID || FUSEN_RICH_MENU_ID;
+  if (variant === 'fusen' && (typeof richMenuId !== 'string' || !/^richmenu-[0-9a-f]{32}$/.test(richMenuId))) {
+    throw new EmployeeApiError('LINE_GUIDE_MENU_CONFIG_MISSING');
+  }
+  const response = await fetch(variant === 'fusen' ? `${endpoint}/${richMenuId}` : endpoint, {
+    method: variant === 'fusen' ? 'POST' : 'DELETE',
     headers: { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` },
     signal: AbortSignal.timeout(5000)
   });
-  if (!response.ok && response.status !== 404) {
+  if (!response.ok && !(variant === 'standard' && response.status === 404)) {
     throw new EmployeeApiError('LINE_GUIDE_MENU_FAILED', { httpStatus: response.status });
   }
 }
@@ -479,7 +499,7 @@ async function appsScript(env, action, fields, deadline) {
   return result;
 }
 
-async function buildReply(message, lineUserId, env, deadline) {
+async function buildReply(message, lineUserId, env, deadline, menuContext = {}) {
   const diningRoute = message.match(/^dining-import:route:([A-Za-z0-9_-]{16,80}):(R01|R01-AC|R01-BD|R02)$/);
   if (diningRoute) {
     const result = await appsScript(env, 'roomAdmin', { operation: 'selectDiningRoute', lineUserId,
@@ -498,12 +518,18 @@ async function buildReply(message, lineUserId, env, deadline) {
     return roomImportSummary(result, 'previewText');
   }
   if (['你好', '說明', 'help', '開始'].includes(message)) return HELP;
-  const commands = { '行程': '行程', '我的行程': '行程', '車次': '車次', '我的車次': '車次', '桌次': '桌次', '房號': '房號', '旅遊攻略': '旅遊攻略', 'menu:itinerary': '行程', 'menu:vehicle': '車次', 'menu:table': '桌次', 'menu:room': '房號', 'menu:guide': '旅遊攻略' };
+  if (['房號', 'menu:room'].includes(message)) return '房號查詢已停用，請點選下方選單查詢其他資訊。';
+  const commands = { '行程': '行程', '我的行程': '行程', '車次': '車次', '我的車次': '車次',
+    '遊覽車車次': '遊覽車車次', '遊覽車次': '遊覽車車次', '高鐵車次': '高鐵車次', '高鐵班次': '高鐵車次',
+    '桌次': '桌次', '旅遊攻略': '旅遊攻略', 'menu:itinerary': '行程', 'menu:vehicle': '車次',
+    'menu:bus': '遊覽車車次', 'menu:rail': '高鐵車次', 'menu:table': '桌次', 'menu:guide': '旅遊攻略' };
   const topic = commands[message];
   if (message === '綁定') return HELP;
   const input = message.replace(/^綁定[\s：:]+/u, '').trim();
   if (!topic && (!input || input.length > 50 || /[\u0000-\u001f\u007f]/.test(input))) return HELP;
   const result = await appsScript(env, 'portal', topic ? { lineUserId, topic } : { lineUserId, name: input }, deadline);
+  if (['fusen', 'standard'].includes(result.menuVariant) && result.status === 'approved') menuContext.variant = result.menuVariant;
+  else if (['unbound', 'disabled', 'pending', 'bind_rejected'].includes(result.status)) menuContext.variant = 'standard';
   if (result.status === 'approved') {
     const morningMessage = topic === '行程' ? r02MorningMessage(result) : null;
     const pendingMessage = topic && result.routeAssignmentPending === true ? FUSEN_ASSIGNMENT_PENDING : null;
@@ -566,9 +592,13 @@ async function buildReply(message, lineUserId, env, deadline) {
 }
 
 function bindingSuccessMessage(result) {
-  if (result.meetingPointCode === undefined || result.meetingPointCode === 'TINGHU') return BIND_SUCCESS;
-  if (result.meetingPointCode !== 'REN_AI_PARK') throw new EmployeeApiError('APPS_MEETING_POINT_INVALID');
-  return '綁定成功！\n\n本次您的集合地點在「圳前仁愛公園」\nhttps://maps.app.goo.gl/gcE4gj3ieCw8eLFo7\n\n請點選下方選單查詢行程、車次、桌次、房號或旅遊攻略。';
+  let message;
+  if (result.meetingPointCode === undefined || result.meetingPointCode === 'TINGHU') message = BIND_SUCCESS;
+  else if (result.meetingPointCode === 'REN_AI_PARK') {
+    message = '綁定成功！\n\n本次您的集合地點在「圳前仁愛公園」\nhttps://maps.app.goo.gl/gcE4gj3ieCw8eLFo7\n\n請點選下方選單查詢行程、車次、桌次或旅遊攻略。';
+  } else throw new EmployeeApiError('APPS_MEETING_POINT_INVALID');
+  return result.menuVariant === 'fusen'
+    ? message.replace('行程、車次、桌次或旅遊攻略', '行程、遊覽車車次、高鐵車次、桌次或旅遊攻略') : message;
 }
 
 function r02MorningMessage(result) {
@@ -683,7 +713,7 @@ async function handleAdminRequest(request, env) {
   if (request.method === 'OPTIONS') return adminResponse(null, 204);
   const path = new URL(request.url).pathname;
   if (path === '/admin/health' && request.method === 'GET') {
-    return adminResponse({ service: 'employee-trip', build: 'import-latency-20261116',
+    return adminResponse({ service: 'employee-trip', build: 'transport-menu-20261209',
       adminConfigured: typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.trim().length >= 12 });
   }
   if (!['/admin/login', '/admin/reminders'].includes(path)) return adminResponse({ error: '找不到此功能。' }, 404);
@@ -736,6 +766,56 @@ async function handleAdminRequest(request, env) {
   } catch (error) {
     logApiError('Admin reminder request failed', error);
     return adminResponse({ error: '管理頁尚未連接完成，請確認後台程式已更新。', code: 'ADMIN_BACKEND_UNAVAILABLE' }, 502);
+  }
+}
+
+async function refreshTransportMenus(env) {
+  if (!env.LINE_CHANNEL_ACCESS_TOKEN) throw new EmployeeApiError('LINE_CONFIG_MISSING');
+  const deadline = Date.now() + 27000;
+  const result = await appsScript(env, 'menuAssignments', {}, deadline);
+  if (result.status !== 'ok' || !Array.isArray(result.assignments) || result.assignments.length > 50) {
+    throw new EmployeeApiError('APPS_MENU_ASSIGNMENTS_INVALID');
+  }
+  const seen = new Set();
+  for (const assignment of result.assignments) {
+    if (!assignment || typeof assignment.lineUserId !== 'string' || !/^U[0-9a-f]{32}$/.test(assignment.lineUserId) ||
+        !['fusen', 'standard'].includes(assignment.menuVariant) ||
+        typeof assignment.revision !== 'string' || !/^[0-9a-f]{32}$/.test(assignment.revision) || seen.has(assignment.lineUserId)) {
+      throw new EmployeeApiError('APPS_MENU_ASSIGNMENTS_INVALID');
+    }
+    seen.add(assignment.lineUserId);
+  }
+  if (!transportDefaultVerified) {
+    const endpoint = 'https://api.line.me/v2/bot/user/all/richmenu';
+    const headers = { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` };
+    const current = await fetch(endpoint, { headers, signal: AbortSignal.timeout(5000) });
+    if (!current.ok && current.status !== 404) throw new EmployeeApiError('LINE_GUIDE_MENU_FAILED', { httpStatus: current.status });
+    const value = current.ok ? await current.json() : {};
+    if (value.richMenuId !== STANDARD_RICH_MENU_ID) {
+      const response = await fetch(`${endpoint}/${STANDARD_RICH_MENU_ID}`, { method: 'POST', headers, signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new EmployeeApiError('LINE_GUIDE_MENU_FAILED', { httpStatus: response.status });
+    }
+    const confirmed = await fetch(endpoint, { headers, signal: AbortSignal.timeout(5000) });
+    if (!confirmed.ok || (await confirmed.json()).richMenuId !== STANDARD_RICH_MENU_ID) {
+      throw new EmployeeApiError('LINE_GUIDE_MENU_VERIFY_FAILED');
+    }
+    transportDefaultVerified = true;
+  }
+  let next = 0;
+  const applied = [];
+  async function applyNext() {
+    while (next < result.assignments.length && Date.now() < deadline - 6000) {
+      const assignment = result.assignments[next++];
+      try {
+        await syncGuideMenu(assignment.lineUserId, env, assignment.menuVariant);
+        applied.push({ lineUserId: assignment.lineUserId, revision: assignment.revision });
+      } catch (error) { logApiError('Transport menu assignment failed', error); }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, result.assignments.length) }, applyNext));
+  if (applied.length) {
+    const ack = await appsScript(env, 'ackMenuAssignments', { assignments: applied }, deadline);
+    if (ack.status !== 'ok') throw new EmployeeApiError('APPS_MENU_ACK_REJECTED');
   }
 }
 
