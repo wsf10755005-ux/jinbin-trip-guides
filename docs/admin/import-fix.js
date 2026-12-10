@@ -1,5 +1,5 @@
 (() => {
-  const version = 'transport-menu-20261209';
+  const version = 'bound-usage-help-20261210';
   const status = document.getElementById('setup-status');
   const healthStatus = document.getElementById('health-status');
   const checkButton = document.getElementById('check-build');

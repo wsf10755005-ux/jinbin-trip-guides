@@ -8,6 +8,7 @@ const FUSEN_ASSIGNMENT_PENDING = '福森號梯次尚未設定，請聯絡旅遊�
 const RETRY = '目前無法取得行程，請稍後再試。';
 const NAME_REQUIRED = '請先綁定帳號才能查詢喔～';
 const TRIP_UNAVAILABLE = '查無此人，請重新輸入';
+const USAGE_HELP_TEXT = '此為機器人的使用方法，如若還有問題可以留言，或是撥打電話:0928955328，稍後會有專員回復您。';
 const MAX_TEXT_LENGTH = 4999;
 const ROOM_FILE_MAX_BYTES = 3 * 1024 * 1024;
 const ROOM_ADMIN_ONLY = '此功能僅限管理員使用。';
@@ -517,20 +518,22 @@ async function buildReply(message, lineUserId, env, deadline, menuContext = {}) 
     const result = await appsScript(env, 'roomAdmin', { operation: 'previewText', lineUserId, text: message }, deadline);
     return roomImportSummary(result, 'previewText');
   }
-  if (['你好', '說明', 'help', '開始'].includes(message)) return HELP;
-  if (['房號', 'menu:room'].includes(message)) return '房號查詢已停用，請點選下方選單查詢其他資訊。';
+  const helpRequested = ['你好', '說明', 'help', '開始', '綁定'].includes(message);
   const commands = { '行程': '行程', '我的行程': '行程', '車次': '車次', '我的車次': '車次',
     '遊覽車車次': '遊覽車車次', '遊覽車次': '遊覽車車次', '高鐵車次': '高鐵車次', '高鐵班次': '高鐵車次',
     '桌次': '桌次', '旅遊攻略': '旅遊攻略', 'menu:itinerary': '行程', 'menu:vehicle': '車次',
     'menu:bus': '遊覽車車次', 'menu:rail': '高鐵車次', 'menu:table': '桌次', 'menu:guide': '旅遊攻略' };
   const topic = commands[message];
-  if (message === '綁定') return HELP;
   const input = message.replace(/^綁定[\s：:]+/u, '').trim();
-  if (!topic && (!input || input.length > 50 || /[\u0000-\u001f\u007f]/.test(input))) return HELP;
+  if (!topic && (!input || input.length > 5000)) return HELP;
   const result = await appsScript(env, 'portal', topic ? { lineUserId, topic } : { lineUserId, name: input }, deadline);
   if (['fusen', 'standard'].includes(result.menuVariant) && result.status === 'approved') menuContext.variant = result.menuVariant;
   else if (['unbound', 'disabled', 'pending', 'bind_rejected'].includes(result.status)) menuContext.variant = 'standard';
   if (result.status === 'approved') {
+    if (result.responseType !== undefined) {
+      if (result.responseType !== 'usage_help' || topic) throw new EmployeeApiError('APPS_RESPONSE_INVALID');
+      return usageGuideReply(result.menuVariant);
+    }
     const morningMessage = topic === '行程' ? r02MorningMessage(result) : null;
     const pendingMessage = topic && result.routeAssignmentPending === true ? FUSEN_ASSIGNMENT_PENDING : null;
     let diningMessage = null;
@@ -585,10 +588,24 @@ async function buildReply(message, lineUserId, env, deadline, menuContext = {}) 
     return topic ? result.reply : bindingSuccessMessage(result);
   }
   if (['unbound', 'disabled', 'pending', 'bind_rejected'].includes(result.status) && topic) return NAME_REQUIRED;
+  if (helpRequested) return HELP;
+  if (message === 'menu:room') return NAME_REQUIRED;
   if (result.status === 'route_assignment_missing' && topic) return FUSEN_ASSIGNMENT_PENDING;
   if (result.status === 'meeting_point_unavailable') return '集合地點資料尚未確認，請聯絡旅遊承辦人。';
   if (result.status === 'busy') return '系統忙碌中，請稍後重新輸入。';
   return TRIP_UNAVAILABLE;
+}
+
+function usageGuideReply(variant) {
+  if (variant !== undefined && !['fusen', 'standard'].includes(variant)) {
+    throw new EmployeeApiError('APPS_MENU_VARIANT_INVALID');
+  }
+  const path = variant === 'fusen' ? 'fusen' : 'standard';
+  const url = `https://wsf10755005-ux.github.io/jinbin-trip-guides/assets/bot-usage-${path}.png?v=bound-usage-help-20261210`;
+  return [
+    { type: 'text', text: USAGE_HELP_TEXT },
+    { type: 'image', originalContentUrl: url, previewImageUrl: url }
+  ];
 }
 
 function bindingSuccessMessage(result) {
@@ -713,7 +730,7 @@ async function handleAdminRequest(request, env) {
   if (request.method === 'OPTIONS') return adminResponse(null, 204);
   const path = new URL(request.url).pathname;
   if (path === '/admin/health' && request.method === 'GET') {
-    return adminResponse({ service: 'employee-trip', build: 'transport-menu-20261209',
+    return adminResponse({ service: 'employee-trip', build: 'bound-usage-help-20261210',
       adminConfigured: typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.trim().length >= 12 });
   }
   if (!['/admin/login', '/admin/reminders'].includes(path)) return adminResponse({ error: '找不到此功能。' }, 404);

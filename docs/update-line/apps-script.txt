@@ -10,7 +10,7 @@ const TRIP_FUSEN_ROUTES = ['R01-AC', 'R01-BD'];
 const TRIP_FUSEN_PENDING = '福森號梯次尚未設定，請聯絡旅遊承辦人。';
 
 function doGet() {
-  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'transport-menu-20261209' });
+  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'bound-usage-help-20261210' });
 }
 
 function doPost(e) {
@@ -239,6 +239,13 @@ function tripPortal_(ss, body) {
   const topics = ['行程', '桌次', '旅遊攻略', '車次', '遊覽車車次', '高鐵車次', '遊覽車次', '高鐵班次'];
   if (body.topic !== undefined && !topics.includes(body.topic)) return tripStatus_('invalid_request');
   if (body.topic === undefined) {
+    if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 5000) return tripStatus_('name_not_found');
+    const access = tripLookup_(ss, body.lineUserId);
+    if (access.status === 'approved') {
+      return { success: true, status: 'approved', responseType: 'usage_help', menuVariant: access.menuVariant,
+        reply: '此為機器人的使用方法，如若還有問題可以留言，或是撥打電話:0928955328，稍後會有專員回復您。' };
+    }
+    if (['disabled', 'bind_rejected'].includes(access.status)) return access;
     const valid = function (v) { return typeof v === 'string' && v.trim().length > 0 && v.length <= 50 && !/[\u0000-\u001f\u007f]/.test(v); };
     if (!valid(body.name)) return tripStatus_('name_not_found');
     const result = tripBind_(ss, body.lineUserId, body.name.trim());
