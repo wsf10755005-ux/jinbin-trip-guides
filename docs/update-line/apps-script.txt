@@ -3396,6 +3396,11 @@ function tripRailDiagram_(rows, sheetIndex) {
       if (!/^\d{1,2}[A-E]$/.test(seat)) return;
       const rawName = tripText_(row[column + 1]);
       if (!rawName || /^(?:領隊|管家|司機|空位|服務員|工作人員)$/.test(rawName)) return;
+      // The supplied return diagram puts the ticket-type marker 成人 in I3,
+      // beside H3=1B. It belongs to the diagram's first seat/header row, not
+      // the passenger list. Keep ordinary name tables and lower name rows
+      // untouched so genuinely unknown passengers still block preview.
+      if (rowIndex === 2 && /^(?:成人票?|兒童票?|孩童票?|敬老票?|愛心票?|票種|票別)$/.test(rawName)) return;
       const title = tripText_((rows[0] || [])[column]), train = title.match(/班次\s*(\d{1,5})/);
       const car = tripRailCar_(carRow[column]);
       if (!train || !car) return;
