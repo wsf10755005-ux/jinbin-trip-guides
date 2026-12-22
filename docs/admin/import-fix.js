@@ -17,7 +17,7 @@
     let source = '';
     try {
       let text = '';
-      const urls = [`${sourceRoot}/${item.file}.txt?loader=menu-network2`, `../update-line/${item.file}.txt?v=${version}&loader=menu-network2`];
+      const urls = [`${sourceRoot}/${item.file}.txt?loader=menu-image3`, `../update-line/${item.file}.txt?v=${version}&loader=menu-image3`];
       for (const url of urls) {
         try {
           const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
