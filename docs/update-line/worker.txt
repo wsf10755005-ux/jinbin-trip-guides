@@ -3,6 +3,11 @@ const HELP = '請輸入全名，如:王少甫';
 const BIND_SUCCESS = '綁定成功！\n\n本次兩方案集合地點都在「金賓汽車頂湖廠」\nhttps://share.google/D0maFrCaCc2iNcHVA\n\n請點選下方選單查詢行程、車次、桌次或旅遊攻略。';
 const FUSEN_RICH_MENU_ID = 'richmenu-9664a7bac3775f4da3ba0ad127b3332b';
 const STANDARD_RICH_MENU_ID = 'richmenu-84cce62bcad0e047c49958145c5018f8';
+const FUSEN_MENU_BUILD = 'fusen-seat-20261222';
+const FUSEN_MENU_ASSET_URL = 'https://wsf10755005-ux.github.io/jinbin-trip-guides/assets/rich-menu-six.png?v=fusen-seat-20261222';
+const FUSEN_MENU_IMAGE_SHA256 = '9db8322caa7ed04bc89f4599f161d4e67aaadb8dc72df6cd4580516974ce9b50';
+let fusenMenuReady;
+let menuAccountReady;
 let transportDefaultVerified = false;
 const FUSEN_ASSIGNMENT_PENDING = '福森號梯次尚未設定，請聯絡旅遊承辦人。';
 const RETRY = '目前無法取得行程，請稍後再試。';
@@ -93,7 +98,7 @@ async function handleEvent(event, env) {
   // Only synchronize the appropriate menu here; do not send a second greeting.
   if (event.type === 'follow') {
     if (event.source?.type === 'user' && event.source.userId && env.APPS_SCRIPT_URL && env.API_SECRET) {
-      try { await syncGuideMenu(event.source.userId, env); }
+      try { await syncGuideMenu(event.source.userId, env, undefined, now + 29000); }
       catch (error) { logApiError('Guide menu sync failed', error); }
     }
     return;
@@ -107,7 +112,7 @@ async function handleEvent(event, env) {
   const requestText = event.type === 'postback' ? (event.postback?.data || '') :
     typeof event.message?.text === 'string' ? event.message.text.trim() : '';
   const importConfirmation = /^room-import:confirm:[A-Za-z0-9_-]{16,80}$/.test(requestText);
-  const importRequest = /^(?:room-import:|dining-import:|房號批次更新(?:\s|$))/u.test(requestText);
+  const importRequest = /^(?:room-import:|dining-import:|房號批次更新(?:\s|$)|福森號車次匯入$|匯入福森號車次$)/u.test(requestText);
   try {
     text = event.source?.type !== 'user' || !event.source.userId
       ? '為保護個人資料，請在官方帳號的一對一聊天室查詢行程。'
@@ -135,7 +140,7 @@ async function handleEvent(event, env) {
     });
     if (!response.ok) console.error('LINE reply failed', response.status);
     else if (!importRequest && event.source?.type === 'user' && event.source.userId && env.APPS_SCRIPT_URL && env.API_SECRET) {
-      try { await syncGuideMenu(event.source.userId, env, menuContext.variant); }
+      try { await syncGuideMenu(event.source.userId, env, menuContext.variant, now + 29000); }
       catch (error) { logApiError('Guide menu sync failed', error); }
     }
   } catch { console.error('LINE reply request failed'); }
@@ -196,17 +201,17 @@ async function roomLinePush(env, lineUserId, value) {
 function roomImportSummary(result, operation) {
   if (['forbidden', 'not_admin', 'unbound', 'disabled', 'pending'].includes(result.status)) return ROOM_ADMIN_ONLY;
   if (result.status === 'choose_route') return diningImportRouteChoice(result, operation);
-  if (['roster', 'dining', 'vehicle'].includes(result.kind) && result.status === 'no_rows' && validText(result.summary) && result.summary.length <= 3800) {
+  if (['roster', 'dining', 'vehicle', 'fusen'].includes(result.kind) && result.status === 'no_rows' && validText(result.summary) && result.summary.length <= 3800) {
     return result.summary;
   }
   const fileImport = ['previewFile', 'selectDiningRoute'].includes(operation);
   const errors = {
     invalid_request: '資料格式不正確，請確認後重新傳送。',
-    invalid_file: '無法辨識這份檔案，請確認檔案內有員工名單、車次、房號或桌次資料。',
+    invalid_file: '無法辨識這份檔案，請確認檔案內有員工名單、車次、福森號車次、房號或桌次資料。',
     unsupported_format: '請傳送 .xlsx 或 .csv 檔案；舊式 .xls 請先另存成 .xlsx。',
     encrypted_or_invalid_file: '無法開啟這份 Excel；若檔案有密碼，請先取消密碼後重新傳送。',
     file_too_large: '檔案內容過大，請只保留需要匯入的人員資料後重新傳送。',
-    columns_not_found: '找不到可辨識的員工名單、車次、房號或桌次欄位，請確認表頭後重新傳送。',
+    columns_not_found: '找不到可辨識的員工名單、車次、福森號車次、房號或桌次欄位，請確認表頭後重新傳送。',
     roster_columns_not_found: '找不到員工編號、姓名或方案欄位，請確認名單格式後重新傳送。',
     invalid_route: '參加方案請填 A／B／A+B 或完整行程名稱；福森號請在「梯次」欄填 1 或 2。',
     invalid_dining_route: '桌次表行程無法確認，請重新傳送，並選擇福森號第1梯次、第2梯次或台中南投。',
@@ -222,11 +227,14 @@ function roomImportSummary(result, operation) {
     busy: '系統忙碌中，請稍後再試。'
   };
   if (!['ok', 'preview'].includes(result.status)) return errors[result.status] ||
-    (fileImport ? '目前無法處理這份資料，請稍後再試。' : '目前無法處理員工名單、車次、房號或桌次資料，請稍後再試。');
-  const text = result.kind === 'roster'
+    (fileImport ? '目前無法處理這份資料，請稍後再試。' : '目前無法處理員工名單、車次、福森號車次、房號或桌次資料，請稍後再試。');
+  let text = result.kind === 'roster'
     ? rosterImportSummaryText(result, result.status === 'preview' ? 'previewFile' : operation)
     : result.status === 'ok' && operation === 'cancel' && result.kind === 'dining' ? '已取消桌次匯入。'
-      : result.status === 'ok' && operation === 'cancel' && result.kind === 'vehicle' ? '已取消車次匯入。' : result.summary;
+      : result.status === 'ok' && operation === 'cancel' && result.kind === 'vehicle' ? '已取消車次匯入。'
+        : result.status === 'ok' && operation === 'cancel' && result.kind === 'fusen' ? '已取消福森號車次匯入。' : result.summary;
+  if (operation !== 'cancel' && Number.isSafeInteger(result.fusenCount) && result.fusenCount > 0 &&
+      validText(text) && !text.includes('福森號車次')) text += `\n福森號車次：${result.fusenCount} 筆`;
   if (!validText(text) || text.length > 3800) {
     throw new EmployeeApiError('APPS_ROOM_SUMMARY_INVALID', { operation });
   }
@@ -234,7 +242,7 @@ function roomImportSummary(result, operation) {
   if (typeof result.importId !== 'string' || !/^[A-Za-z0-9_-]{16,80}$/.test(result.importId)) {
     throw new EmployeeApiError('APPS_ROOM_IMPORT_ID_INVALID', { operation });
   }
-  const label = result.kind === 'roster' ? '員工名單' : result.kind === 'dining' ? '桌次' : result.kind === 'vehicle' ? '車次' : result.kind === 'room' || operation === 'previewText' ? '房號' : '資料';
+  const label = result.kind === 'roster' ? '員工名單' : result.kind === 'dining' ? '桌次' : result.kind === 'vehicle' ? '車次' : result.kind === 'fusen' ? '福森號車次' : result.kind === 'room' || operation === 'previewText' ? '房號' : '資料';
   return {
     type: 'text',
     text,
@@ -407,30 +415,158 @@ async function handleRoomFileEvent(event, env, now) {
   }
 }
 
-async function syncGuideMenu(lineUserId, env, variant) {
+async function syncGuideMenu(lineUserId, env, variant, deadline = Date.now() + 18000) {
   // The default is the four-button menu. Only approved Fusen participants get
-  // the separate high-speed rail button; every query still checks binding.
+  // the six-button transport menu; every query still checks binding.
   if (!['fusen', 'standard'].includes(variant)) {
-    const access = await appsScript(env, 'lookup', { lineUserId }, Date.now() + 12000);
+    const access = await appsScript(env, 'lookup', { lineUserId }, Math.min(deadline, Date.now() + 12000));
     const routes = Array.isArray(access.employee?.routeIds) ? access.employee.routeIds
       : typeof access.employee?.routeId === 'string' ? access.employee.routeId.split(',') : [];
     variant = access.status === 'approved' && ['fusen', 'standard'].includes(access.menuVariant)
       ? access.menuVariant
       : access.status === 'approved' && routes.some(route => ['R01', 'R01-AC', 'R01-BD'].includes(route)) ? 'fusen' : 'standard';
   }
+  await ensureLineMenuAccount(env, deadline);
   const endpoint = `https://api.line.me/v2/bot/user/${encodeURIComponent(lineUserId)}/richmenu`;
-  const richMenuId = env.FUSEN_RICH_MENU_ID || FUSEN_RICH_MENU_ID;
+  const richMenuId = variant === 'fusen' ? await ensureFusenMenu(env, deadline) : '';
   if (variant === 'fusen' && (typeof richMenuId !== 'string' || !/^richmenu-[0-9a-f]{32}$/.test(richMenuId))) {
     throw new EmployeeApiError('LINE_GUIDE_MENU_CONFIG_MISSING');
   }
   const response = await fetch(variant === 'fusen' ? `${endpoint}/${richMenuId}` : endpoint, {
     method: variant === 'fusen' ? 'POST' : 'DELETE',
     headers: { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` },
-    signal: AbortSignal.timeout(5000)
+    signal: menuSetupSignal(deadline)
   });
   if (!response.ok && !(variant === 'standard' && response.status === 404)) {
     throw new EmployeeApiError('LINE_GUIDE_MENU_FAILED', { httpStatus: response.status });
   }
+}
+
+function menuSetupSignal(deadline, limit = 5000) {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_TIMEOUT');
+  return AbortSignal.timeout(Math.min(limit, remaining));
+}
+
+async function ensureLineMenuAccount(env, deadline) {
+  if (!menuAccountReady) menuAccountReady = (async () => {
+    if (!env.LINE_CHANNEL_ACCESS_TOKEN) throw new EmployeeApiError('LINE_CONFIG_MISSING');
+    let response;
+    try { response = await fetch('https://api.line.me/v2/bot/info', {
+      headers: { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` }, signal: menuSetupSignal(deadline, 4000)
+    }); } catch { throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_NETWORK'); }
+    if (!response.ok) throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_HTTP', { httpStatus: response.status });
+    let bot;
+    try { bot = await response.json(); } catch { throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_INVALID'); }
+    if (bot?.basicId !== '@063yxazi') throw new EmployeeApiError('LINE_GUIDE_MENU_ACCOUNT_MISMATCH');
+  })().catch(error => { menuAccountReady = undefined; throw error; });
+  return menuAccountReady;
+}
+
+function fusenMenuDefinition() {
+  const labels = ['行程', '遊覽車車次', '桌次', '高鐵車次', '旅遊攻略', '福森號車次'];
+  const geometry = [[0, 0, 833, 843], [833, 0, 833, 843], [1666, 0, 834, 843],
+    [0, 843, 833, 843], [833, 843, 833, 843], [1666, 843, 834, 843]];
+  return { size: { width: 2500, height: 1686 }, selected: true,
+    name: `金賓員工旅遊福森號六格-${FUSEN_MENU_BUILD}`, chatBarText: '旅遊服務・點我收合',
+    areas: labels.map((label, index) => ({
+      bounds: Object.fromEntries(['x', 'y', 'width', 'height'].map((key, i) => [key, geometry[index][i]])),
+      action: { type: 'message', label, text: label }
+    })) };
+}
+
+function matchesFusenMenu(value, definition) {
+  const canonical = item => Array.isArray(item) ? item.map(canonical) : item && typeof item === 'object'
+    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, canonical(item[key])])) : item;
+  const fields = ['size', 'selected', 'name', 'chatBarText', 'areas'];
+  return value && typeof value.richMenuId === 'string' && /^richmenu-[0-9a-f]{32}$/.test(value.richMenuId) &&
+    JSON.stringify(canonical(Object.fromEntries(fields.map(key => [key, value[key]])))) === JSON.stringify(canonical(definition));
+}
+
+async function ensureFusenMenu(env, deadline) {
+  // Within one isolate, concurrent assigned users share setup. A failed setup
+  // remains retryable. Equivalent menus from cross-isolate races are harmless.
+  if (!fusenMenuReady) fusenMenuReady = prepareFusenMenu(env, deadline).catch(error => {
+    fusenMenuReady = undefined;
+    throw error;
+  });
+  return fusenMenuReady;
+}
+
+async function prepareFusenMenu(env, deadline) {
+  const fetchBounded = async (url, options = {}, allowedStatuses = []) => {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_TIMEOUT');
+    let response;
+    try { response = await fetch(url, { ...options, signal: AbortSignal.timeout(Math.min(4000, remaining)) }); }
+    catch { throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_NETWORK'); }
+    if (!response.ok && !allowedStatuses.includes(response.status)) throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_HTTP', { httpStatus: response.status });
+    return response;
+  };
+  const readJson = async response => {
+    try { return await response.json(); }
+    catch { throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_INVALID'); }
+  };
+  let appsUrl;
+  try { appsUrl = new URL(env.APPS_SCRIPT_URL); } catch { throw new EmployeeApiError('APPS_URL_INVALID'); }
+  if (appsUrl.origin !== 'https://script.google.com' || !/^\/macros\/s\/[^/]+\/exec$/.test(appsUrl.pathname) || appsUrl.search || appsUrl.hash) {
+    throw new EmployeeApiError('APPS_URL_INVALID');
+  }
+  const health = await readJson(await fetchBounded(appsUrl.toString(), { redirect: 'follow', cache: 'no-store' }));
+  if (health?.build !== FUSEN_MENU_BUILD) throw new EmployeeApiError('APPS_MENU_BUILD_MISMATCH');
+  const headers = { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` };
+  await ensureLineMenuAccount(env, deadline);
+  const list = await readJson(await fetchBounded('https://api.line.me/v2/bot/richmenu/list', { headers }));
+  if (!Array.isArray(list?.richmenus) || list.richmenus.length > 1000) throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_INVALID');
+  const definition = fusenMenuDefinition();
+  const matches = list.richmenus.filter(menu => matchesFusenMenu(menu, definition))
+    .sort((a, b) => a.richMenuId.localeCompare(b.richMenuId));
+  // An explicit override is only a preference among verified six-button menus;
+  // it can never bypass this version's account, definition or image checks.
+  let richMenuId = (matches.find(menu => menu.richMenuId === env.FUSEN_RICH_MENU_ID) || matches[0])?.richMenuId;
+  if (richMenuId) {
+    const existing = await fetchBounded(`https://api-data.line.me/v2/bot/richmenu/${richMenuId}/content`, { headers }, [404]);
+    if (existing.ok) {
+      await readFusenMenuImage(existing);
+      return richMenuId;
+    }
+  }
+  // This fixed, versioned public asset is the only image source used for setup.
+  const bytes = await readFusenMenuImage(await fetchBounded(FUSEN_MENU_ASSET_URL, { redirect: 'error', cache: 'no-store' }));
+  if (!richMenuId) {
+    const created = await readJson(await fetchBounded('https://api.line.me/v2/bot/richmenu', {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(definition)
+    }));
+    richMenuId = created?.richMenuId;
+    if (typeof richMenuId !== 'string' || !/^richmenu-[0-9a-f]{32}$/.test(richMenuId)) throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_INVALID');
+  }
+  // LINE rich-menu images are immutable. Repair only a missing image. Another
+  // isolate may win that upload; accept its 400 only after exact-image readback.
+  const uploaded = await fetchBounded(`https://api-data.line.me/v2/bot/richmenu/${richMenuId}/content`, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'image/png' }, body: bytes
+  }, [400]);
+  if (uploaded.status === 400) {
+    const existing = await fetchBounded(`https://api-data.line.me/v2/bot/richmenu/${richMenuId}/content`, { headers });
+    await readFusenMenuImage(existing);
+  }
+  return richMenuId;
+}
+
+async function readFusenMenuImage(response) {
+  const length = Number(response.headers.get('content-length'));
+  if ((Number.isFinite(length) && length > 1000000) || !response.headers.get('content-type')?.startsWith('image/png')) {
+    throw new EmployeeApiError('LINE_GUIDE_MENU_IMAGE_INVALID');
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const uint32 = offset => bytes[offset] * 16777216 + bytes[offset + 1] * 65536 + bytes[offset + 2] * 256 + bytes[offset + 3];
+  if (bytes.length < 24 || bytes.length > 1000000 ||
+      [137, 80, 78, 71, 13, 10, 26, 10].some((value, index) => bytes[index] !== value) ||
+      uint32(12) !== 0x49484452 || uint32(16) !== 2500 || uint32(20) !== 1686) {
+    throw new EmployeeApiError('LINE_GUIDE_MENU_IMAGE_INVALID');
+  }
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
+  if (digest !== FUSEN_MENU_IMAGE_SHA256) throw new EmployeeApiError('LINE_GUIDE_MENU_IMAGE_INVALID');
+  return bytes;
 }
 
 function logApiError(message, error) {
@@ -501,6 +637,12 @@ async function appsScript(env, action, fields, deadline) {
 }
 
 async function buildReply(message, lineUserId, env, deadline, menuContext = {}) {
+  if (['福森號車次匯入', '匯入福森號車次'].includes(message)) {
+    const access = await appsScript(env, 'roomAdmin', { operation: 'authorize', lineUserId }, deadline);
+    return access.status === 'approved'
+      ? '請直接傳送福森號車次 Excel（.xlsx）檔案，系統會辨識梯次與車號座位，先顯示匯入預覽；確認後才更新。'
+      : ROOM_ADMIN_ONLY;
+  }
   const diningRoute = message.match(/^dining-import:route:([A-Za-z0-9_-]{16,80}):(R01|R01-AC|R01-BD|R02)$/);
   if (diningRoute) {
     const result = await appsScript(env, 'roomAdmin', { operation: 'selectDiningRoute', lineUserId,
@@ -521,8 +663,9 @@ async function buildReply(message, lineUserId, env, deadline, menuContext = {}) 
   const helpRequested = ['你好', '說明', 'help', '開始', '綁定'].includes(message);
   const commands = { '行程': '行程', '我的行程': '行程', '車次': '車次', '我的車次': '車次',
     '遊覽車車次': '遊覽車車次', '遊覽車次': '遊覽車車次', '高鐵車次': '高鐵車次', '高鐵班次': '高鐵車次',
+    '福森號車次': '福森號車次', '福森號車號': '福森號車次',
     '桌次': '桌次', '旅遊攻略': '旅遊攻略', 'menu:itinerary': '行程', 'menu:vehicle': '車次',
-    'menu:bus': '遊覽車車次', 'menu:rail': '高鐵車次', 'menu:table': '桌次', 'menu:guide': '旅遊攻略' };
+    'menu:bus': '遊覽車車次', 'menu:rail': '高鐵車次', 'menu:fusen': '福森號車次', 'menu:table': '桌次', 'menu:guide': '旅遊攻略' };
   const topic = commands[message];
   const input = message.replace(/^綁定[\s：:]+/u, '').trim();
   if (!topic && (!input || input.length > 5000)) return HELP;
@@ -601,7 +744,7 @@ function usageGuideReply(variant) {
     throw new EmployeeApiError('APPS_MENU_VARIANT_INVALID');
   }
   const path = variant === 'fusen' ? 'fusen' : 'standard';
-  const url = `https://wsf10755005-ux.github.io/jinbin-trip-guides/assets/bot-usage-${path}.png?v=bound-usage-help-20261210`;
+  const url = `https://wsf10755005-ux.github.io/jinbin-trip-guides/assets/bot-usage-${path}.png?v=fusen-seat-20261222`;
   return [
     { type: 'text', text: USAGE_HELP_TEXT },
     { type: 'image', originalContentUrl: url, previewImageUrl: url }
@@ -615,7 +758,7 @@ function bindingSuccessMessage(result) {
     message = '綁定成功！\n\n本次您的集合地點在「圳前仁愛公園」\nhttps://maps.app.goo.gl/gcE4gj3ieCw8eLFo7\n\n請點選下方選單查詢行程、車次、桌次或旅遊攻略。';
   } else throw new EmployeeApiError('APPS_MEETING_POINT_INVALID');
   return result.menuVariant === 'fusen'
-    ? message.replace('行程、車次、桌次或旅遊攻略', '行程、遊覽車車次、高鐵車次、桌次或旅遊攻略') : message;
+    ? message.replace('行程、車次、桌次或旅遊攻略', '行程、遊覽車車次、高鐵車次、福森號車次、桌次或旅遊攻略') : message;
 }
 
 function r02MorningMessage(result) {
@@ -730,7 +873,7 @@ async function handleAdminRequest(request, env) {
   if (request.method === 'OPTIONS') return adminResponse(null, 204);
   const path = new URL(request.url).pathname;
   if (path === '/admin/health' && request.method === 'GET') {
-    return adminResponse({ service: 'employee-trip', build: 'bound-usage-help-20261210',
+    return adminResponse({ service: 'employee-trip', build: 'fusen-seat-20261222',
       adminConfigured: typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.trim().length >= 12 });
   }
   if (!['/admin/login', '/admin/reminders'].includes(path)) return adminResponse({ error: '找不到此功能。' }, 404);
@@ -803,16 +946,17 @@ async function refreshTransportMenus(env) {
     seen.add(assignment.lineUserId);
   }
   if (!transportDefaultVerified) {
+    await ensureLineMenuAccount(env, deadline - 3000);
     const endpoint = 'https://api.line.me/v2/bot/user/all/richmenu';
     const headers = { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` };
-    const current = await fetch(endpoint, { headers, signal: AbortSignal.timeout(5000) });
+    const current = await fetch(endpoint, { headers, signal: menuSetupSignal(deadline - 3000) });
     if (!current.ok && current.status !== 404) throw new EmployeeApiError('LINE_GUIDE_MENU_FAILED', { httpStatus: current.status });
     const value = current.ok ? await current.json() : {};
     if (value.richMenuId !== STANDARD_RICH_MENU_ID) {
-      const response = await fetch(`${endpoint}/${STANDARD_RICH_MENU_ID}`, { method: 'POST', headers, signal: AbortSignal.timeout(5000) });
+      const response = await fetch(`${endpoint}/${STANDARD_RICH_MENU_ID}`, { method: 'POST', headers, signal: menuSetupSignal(deadline - 3000) });
       if (!response.ok) throw new EmployeeApiError('LINE_GUIDE_MENU_FAILED', { httpStatus: response.status });
     }
-    const confirmed = await fetch(endpoint, { headers, signal: AbortSignal.timeout(5000) });
+    const confirmed = await fetch(endpoint, { headers, signal: menuSetupSignal(deadline - 3000) });
     if (!confirmed.ok || (await confirmed.json()).richMenuId !== STANDARD_RICH_MENU_ID) {
       throw new EmployeeApiError('LINE_GUIDE_MENU_VERIFY_FAILED');
     }
@@ -824,7 +968,7 @@ async function refreshTransportMenus(env) {
     while (next < result.assignments.length && Date.now() < deadline - 6000) {
       const assignment = result.assignments[next++];
       try {
-        await syncGuideMenu(assignment.lineUserId, env, assignment.menuVariant);
+        await syncGuideMenu(assignment.lineUserId, env, assignment.menuVariant, deadline - 3000);
         applied.push({ lineUserId: assignment.lineUserId, revision: assignment.revision });
       } catch (error) { logApiError('Transport menu assignment failed', error); }
     }

@@ -1,5 +1,5 @@
 (() => {
-  const version = 'bound-usage-help-20261210';
+  const version = 'fusen-seat-20261222';
   const status = document.getElementById('setup-status');
   const healthStatus = document.getElementById('health-status');
   const checkButton = document.getElementById('check-build');
