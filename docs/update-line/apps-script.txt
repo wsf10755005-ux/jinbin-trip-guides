@@ -10,7 +10,7 @@ const TRIP_FUSEN_ROUTES = ['R01-AC', 'R01-BD'];
 const TRIP_FUSEN_PENDING = '福森號梯次尚未設定，請聯絡旅遊承辦人。';
 
 function doGet() {
-  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'fusen-seat-20261222' });
+  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'fusen-seat-20261222', railFormat: 'car-seat-v1' });
 }
 
 function doPost(e) {
@@ -2412,18 +2412,22 @@ function tripRoomAdmin_(ss, request) {
     try { workbook = tripRoomWorkbookTables_(request.fileName, bytes); }
     catch (ignored) { return tripStatus_('invalid_file'); }
     if (workbook.error) return tripStatus_(workbook.error);
-    let roster, fusen;
+    let roster, fusen, rail;
     const onlyFusen = request.importKind === 'fusen' || request.importType === 'fusen';
     let otherTables;
     try {
-      fusen = tripFusenCandidatesFromTables_(workbook.tables, onlyFusen);
-      otherTables = workbook.tables.map(function (table, index) {
+      rail = onlyFusen ? { headerFound: false, candidates: [], issues: [] } : tripRailCandidatesFromTables_(workbook.tables);
+      const classifiedTables = workbook.tables.map(function (table, index) {
+        return (rail.railDiagramIndices || []).includes(index) || (rail.diagramFound && !tripRailOtherTable_(table)) ? [] : table;
+      });
+      fusen = tripFusenCandidatesFromTables_(classifiedTables, onlyFusen);
+      otherTables = classifiedTables.map(function (table, index) {
         return onlyFusen || (fusen.fusenTableIndices || []).includes(index) ? [] : table;
       });
       roster = tripRosterCandidatesFromTables_(otherTables);
     }
     catch (ignored) { return tripStatus_('file_too_large'); }
-    let dining, vehicle, rail;
+    let dining, vehicle;
     try {
       // Keep original worksheet positions for error locations. A roster's
       // optional dining column is not a separate seating-plan worksheet.
@@ -2433,7 +2437,6 @@ function tripRoomAdmin_(ss, request) {
       vehicle = tripVehicleCandidatesFromTables_(remainingTables);
       const diningTables = tripImportDiningTables_(remainingTables, vehicle);
       dining = tripDiningCandidatesFromTables_(diningTables);
-      rail = tripRailCandidatesFromTables_(otherTables);
     }
     catch (ignored) { return tripStatus_('file_too_large'); }
     if (vehicle.error) return tripStatus_(vehicle.error);
@@ -2538,7 +2541,7 @@ function tripWorkbookPackRoster_(a) { return [a.mode, a.rowNumber, a.employeeId,
 function tripWorkbookUnpackRoster_(a) { return { mode: a[0], rowNumber: a[1], employeeId: a[2], participantKey: a[3], revision: a[4], fields: a[5] }; }
 function tripWorkbookPackDining_(a) { return [a.participantKey, a.name, a.routeId, a.table, a.seat || '', a.diet || '']; }
 function tripWorkbookPackVehicle_(a) { return [a.participantKey, a.name, a.routeId, a.vehicle]; }
-function tripWorkbookPackRail_(a) { return [a.participantKey, a.name, a.routeId, a.vehicle || '', a.seat || '', a.departure || '', a.arrival || '']; }
+function tripWorkbookPackRail_(a) { return [a.participantKey, a.name, a.routeId, a.vehicle || '', a.seat || '', a.departure || '', a.arrival || '', a.car || '', a.leg || '']; }
 function tripWorkbookPayloadHash_(meta) {
   return tripDigest_(JSON.stringify([meta.roster, meta.dining, meta.vehicle, meta.diningRoutes, meta.vehicleRoutes, meta.rail, meta.fusen, meta.fusenRoutes]));
 }
@@ -2574,7 +2577,7 @@ function tripWorkbookPreview_(ss, ownerHash, roster, dining, vehicle, rail, fuse
     ...routes.filter(function (route) { return diningPlan.routeIds.includes(route.id) || vehiclePlan.routeIds.includes(route.id) || railPlan.routeIds.includes(route.id) || fusenPlan.routeIds.includes(route.id); }).map(function (route) {
       return route.name + '：桌次 ' + diningPlan.assignments.filter(function (a) { return a.routeId === route.id; }).length +
         ' 人、遊覽車 ' + vehiclePlan.assignments.filter(function (a) { return a.routeId === route.id; }).length + ' 人' +
-        (TRIP_FUSEN_ROUTES.includes(route.id) ? '、高鐵 ' + railPlan.assignments.filter(function (a) { return a.routeId === route.id; }).length + ' 人、福森號車次 ' + fusenPlan.assignments.filter(function (a) { return a.routeId === route.id; }).length + ' 人' : '');
+        (TRIP_FUSEN_ROUTES.includes(route.id) ? '、高鐵 ' + railPlan.assignments.filter(function (a) { return a.routeId === route.id; }).length + ' 筆、福森號車次 ' + fusenPlan.assignments.filter(function (a) { return a.routeId === route.id; }).length + ' 人' : '');
     }),
     '素食 ' + diningPlan.assignments.filter(function (a) { return a.diet === '素食'; }).length + ' 筆',
     '桌次／車次將取代有列出行程的原安排；檔案沒有的行程保留。',
@@ -2636,7 +2639,7 @@ function tripWorkbookConfirmSaved_(ss, saved, importId) {
     return { name: r[1], routeId: r[2], vehicle: r[3] };
   }) }, true);
   const rail = tripRailPlan_(projected, { issues: [], candidates: meta.rail.map(function (r) {
-    return { name: r[1], routeId: r[2], vehicle: r[3], seat: r[4], departure: r[5], arrival: r[6] };
+    return { name: r[1], routeId: r[2], vehicle: r[3], seat: r[4], departure: r[5], arrival: r[6], car: r[7], leg: r[8] };
   }) });
   const fusen = tripFusenPlan_(projected, { issues: [], routeIds: meta.fusenRoutes, candidates: meta.fusen.map(function (r) {
     return { name: r[1], routeId: r[2], vehicle: r[3] };
@@ -2668,8 +2671,9 @@ function tripWorkbookConfirmSaved_(ss, saved, importId) {
     vehicle.assignments.map(function (a) { return [a.participantKey, a.routeId, a.vehicle, a.name]; })) });
   if (rail.assignments.length) writes.push({ image: images[3], columnLimit: TRIP_RAIL_HEADERS.length, rows: [TRIP_RAIL_HEADERS].concat(
     tripVehicleData_(readSs, '高鐵安排').rows.filter(function (row) {
-      return !rail.assignments.some(function (a) { return a.participantKey === row[0] && a.routeId === row[1]; });
-    }), rail.assignments.map(function (a) { return [a.participantKey, a.routeId, a.vehicle, a.name, a.seat, a.departure, a.arrival]; })) });
+      return !rail.assignments.some(function (a) { return a.participantKey === row[0] && a.routeId === row[1] &&
+        (tripRailLeg_(row[8]) === a.leg || (!tripRailLeg_(row[8]) && a.leg === '去程')); });
+    }), rail.assignments.map(function (a) { return [a.participantKey, a.routeId, a.vehicle, a.name, a.seat, a.departure, a.arrival, a.car, a.leg]; })) });
   if (meta.fusenRoutes.length) writes.push({ image: images[4], columnLimit: TRIP_FUSEN_HEADERS.length, rows: [TRIP_FUSEN_HEADERS].concat(
     tripFusenData_(readSs).rows.filter(function (row) { return !meta.fusenRoutes.includes(row[1]) && row.some(Boolean); }),
     fusen.assignments.map(function (a) { return [a.participantKey, a.routeId, a.vehicle, a.name]; })) });
@@ -3176,7 +3180,7 @@ function tripDiningReply_(ss, access, routeIds) {
 
 // Vehicle plans are separate per journey, so A+B participants keep both cars.
 const TRIP_VEHICLE_HEADERS = ['人員識別碼', '路線ID', '車次', '姓名'];
-const TRIP_RAIL_HEADERS = ['人員識別碼', '路線ID', '高鐵車次', '姓名', '座位號', '高鐵時間', '抵達目的地時間'];
+const TRIP_RAIL_HEADERS = ['人員識別碼', '路線ID', '高鐵車次', '姓名', '座位號', '高鐵時間', '抵達目的地時間', '車廂', '去回程'];
 const TRIP_FUSEN_HEADERS = ['人員識別碼', '路線ID', '福森號車次', '姓名'];
 
 function tripFusenSheetRoute_(value) {
@@ -3348,19 +3352,88 @@ function tripRailTime_(value, date1904) {
   return match[1] + '-' + pad(Number(match[2])) + '-' + pad(Number(match[3])) + ' ' + clock;
 }
 
+function tripRailLeg_(value) {
+  const label = tripText_(value).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  if (!label) return '';
+  if (['去程', '往程', 'outbound'].includes(label)) return '去程';
+  if (['回程', '返程', 'return'].includes(label)) return '回程';
+  return null;
+}
+
+function tripRailCar_(value) {
+  const label = tripText_(value).normalize('NFKC').replace(/\s+/g, '');
+  if (!label) return '';
+  const match = label.match(/^(?:第)?(\d{1,2})(?:號?車(?:廂)?)?$/);
+  return match && Number(match[1]) >= 1 && Number(match[1]) <= 12 ? String(Number(match[1])) : null;
+}
+
+function tripRailTrain_(value) {
+  let text = tripRoomValue_(value).normalize('NFKC'), leg = '';
+  const direction = text.match(/^(去程|回程)\s*/);
+  if (direction) { leg = direction[1]; text = text.slice(direction[0].length); }
+  text = text.replace(/班次$/, '').trim();
+  return { vehicle: tripRoomValue_(text), leg: leg };
+}
+
+function tripRailOtherTable_(rows) {
+  if (/桌次|車次|用餐|名單|報名|房號/.test(tripText_(rows.sheetName))) return true;
+  return rows.slice(0, 8).some(function (row) { return row.some(function (cell) {
+    return ['姓名', '員工編號', '員工ID', '桌次', '桌號', '車次', '車號', '房號'].includes(tripText_(cell));
+  }); });
+}
+
+function tripRailDiagram_(rows, sheetIndex) {
+  const candidates = [], issues = [], label = tripText_(rows.sheetName);
+  const sheetTrain = label.match(/班次\s*(\d{1,5})/), carRow = rows[1] || [];
+  const hasCars = carRow.some(function (cell) { return /車/.test(tripText_(cell)) && !!tripRailCar_(cell); });
+  if (!sheetTrain || !hasCars) return null;
+  const routeId = /A梯次/i.test(label) ? 'R01-AC' : /B梯次/i.test(label) ? 'R01-BD' : '';
+  const leg = /回程/.test(label) ? '回程' : /去程|[AB]梯次/i.test(label) ? '去程' : '';
+  rows.forEach(function (row, rowIndex) {
+    if (rowIndex < 2) return;
+    row.forEach(function (cell, column) {
+      const seat = tripText_(cell).normalize('NFKC').toUpperCase();
+      if (!/^\d{1,2}[A-E]$/.test(seat)) return;
+      const rawName = tripText_(row[column + 1]);
+      if (!rawName || /^(?:領隊|管家|司機|空位|服務員|工作人員)$/.test(rawName)) return;
+      const title = tripText_((rows[0] || [])[column]), train = title.match(/班次\s*(\d{1,5})/);
+      const car = tripRailCar_(carRow[column]);
+      if (!train || !car) return;
+      const name = tripRoomValue_(rawName), clocks = [], pattern = /(?:^|\D)(\d{4})(?!\d)/g;
+      let match;
+      while ((match = pattern.exec(title)) !== null) clocks.push(match[1]);
+      const clock = function (index) { return clocks[index] ? tripRailTime_(clocks[index].slice(0, 2) + ':' + clocks[index].slice(2)) || '' : ''; };
+      const source = '工作表' + (sheetIndex + 1) + ' 第' + (rowIndex + 1) + '列 第' + (column + 2) + '欄';
+      if (!name || /^\d+$/.test(name)) issues.push({ source: source, value: rawName, reason: 'invalid_name' });
+      else candidates.push({ name: name, routeId: routeId, vehicle: train[1], car: car, seat: seat, leg: leg,
+        departure: clock(0), arrival: clock(1), source: source });
+    });
+  });
+  return { candidates: candidates, issues: issues };
+}
+
 function tripRailCandidatesFromTables_(tables) {
-  const candidates = [], issues = [];
+  const candidates = [], issues = [], railDiagramIndices = [];
   let headerFound = false;
   tables.forEach(function (rows, sheetIndex) {
+    const diagram = tripRailDiagram_(rows, sheetIndex);
+    if (diagram) {
+      headerFound = true; railDiagramIndices.push(sheetIndex);
+      Array.prototype.push.apply(candidates, diagram.candidates); Array.prototype.push.apply(issues, diagram.issues);
+      if (candidates.length + issues.length > TRIP_ROOM_IMPORT_MAX_ASSIGNMENTS) throw new Error('Too many rail assignments');
+      return;
+    }
     let header = null;
     for (let r = 0; r < Math.min(rows.length, 30); r++) {
       const cells = rows[r] || [], types = cells.map(tripRosterHeaderType_);
       const names = types.map(function (type, c) { return type === 'name' ? c : -1; }).filter(function (c) { return c >= 0; });
       const train = cells.findIndex(function (value) { return ['高鐵車次', '高鐵班次', '高鐵車號', 'hsrtrain'].includes(tripRoomHeaderKey_(value)); });
-      const seat = cells.findIndex(function (value) { return ['座位號', '座位號碼', '高鐵座位', '高鐵座位號'].includes(tripRoomHeaderKey_(value)); });
+      const seat = cells.findIndex(function (value) { return ['座位', '座位號', '座位號碼', '高鐵座位', '高鐵座位號'].includes(tripRoomHeaderKey_(value)); });
+      const car = cells.findIndex(function (value) { return ['車廂', '車廂號', '車廂號碼'].includes(tripRoomHeaderKey_(value)); });
+      const leg = cells.findIndex(function (value) { return ['去回程', '方向', '行向'].includes(tripRoomHeaderKey_(value)); });
       const departure = cells.findIndex(function (value) { return ['高鐵時間', '高鐵發車時間', '高鐵出發時間', '高鐵開車時間'].includes(tripRoomHeaderKey_(value)); });
       const arrival = cells.findIndex(function (value) { return ['抵達目的地時間', '高鐵抵達時間', '高鐵到達時間'].includes(tripRoomHeaderKey_(value)); });
-      if (names.length === 1 && (train >= 0 || departure >= 0)) { header = { row: r, name: names[0], train: train, seat: seat, departure: departure, arrival: arrival,
+      if (names.length === 1 && (train >= 0 || departure >= 0 || (car >= 0 && seat >= 0))) { header = { row: r, name: names[0], train: train, seat: seat, car: car, leg: leg, departure: departure, arrival: arrival,
         route: cells.findIndex(function (v, c) { return types[c] === 'route' || tripRoomHeaderKey_(v) === '行程'; }), batch: types.indexOf('fusenCombo') }; break; }
     }
     if (!header) return;
@@ -3368,11 +3441,14 @@ function tripRailCandidatesFromTables_(tables) {
     for (let r = header.row + 1; r < rows.length; r++) {
       const row = rows[r] || [], rawTrain = header.train >= 0 ? tripText_(row[header.train]) : '';
       const rawSeat = header.seat >= 0 ? tripText_(row[header.seat]) : '';
+      const rawCar = header.car >= 0 ? tripText_(row[header.car]) : '';
+      const rawLeg = header.leg >= 0 ? tripText_(row[header.leg]) : '';
       const rawDeparture = header.departure >= 0 ? tripText_(row[header.departure]) : '';
       const rawArrival = header.arrival >= 0 ? tripText_(row[header.arrival]) : '';
-      if (![rawTrain, rawSeat, rawDeparture, rawArrival].some(Boolean)) continue;
-      const name = tripRoomValue_(row[header.name]), vehicle = rawTrain ? tripRoomValue_(rawTrain) : '';
+      if (![rawTrain, rawSeat, rawCar, rawDeparture, rawArrival].some(Boolean)) continue;
+      const trainValue = tripRailTrain_(rawTrain), name = tripRoomValue_(row[header.name]), vehicle = trainValue.vehicle;
       const seat = rawSeat ? tripRoomValue_(rawSeat) : '';
+      const car = tripRailCar_(rawCar), explicitLeg = tripRailLeg_(rawLeg), leg = explicitLeg || trainValue.leg;
       const departure = tripRailTime_(rawDeparture, rows.excelDate1904), arrival = tripRailTime_(rawArrival, rows.excelDate1904);
       const source = '工作表' + (sheetIndex + 1) + ' 第' + (r + 1) + '列';
       const rawRoute = header.route >= 0 ? tripText_(row[header.route]) : '';
@@ -3380,7 +3456,8 @@ function tripRailCandidatesFromTables_(tables) {
       const combo = header.batch >= 0 ? tripRosterFusenCombo_(row[header.batch]) : '';
       const leaves = (routes || []).filter(function (id) { return TRIP_FUSEN_ROUTES.includes(id); });
       let routeId = leaves[0] || '';
-      let reason = !name ? 'invalid_name' : (rawTrain && !vehicle) || (rawSeat && !seat) ? 'invalid_vehicle' :
+      let reason = !name ? 'invalid_name' : (rawTrain && !vehicle) || (rawSeat && !seat) || car === null || explicitLeg === null ||
+        (explicitLeg && trainValue.leg && explicitLeg !== trainValue.leg) ? 'invalid_vehicle' :
         departure === null || arrival === null ? 'invalid_rail_time' :
         combo === null || (rawRoute && (!routes || !routes.some(function (id) { return id === 'R01' || TRIP_FUSEN_ROUTES.includes(id); }))) ? 'invalid_dining_route' : '';
       if (combo) {
@@ -3388,11 +3465,11 @@ function tripRailCandidatesFromTables_(tables) {
         routeId = 'R01-' + combo;
       }
       if (reason) issues.push({ source: source, value: name || tripText_(row[header.name]), reason: reason });
-      else candidates.push({ name: name, routeId: routeId, vehicle: vehicle, seat: seat, departure: departure, arrival: arrival, source: source });
+      else candidates.push({ name: name, routeId: routeId, vehicle: vehicle, seat: seat, car: car, leg: leg, departure: departure, arrival: arrival, source: source });
       if (candidates.length + issues.length > TRIP_ROOM_IMPORT_MAX_ASSIGNMENTS) throw new Error('Too many rail assignments');
     }
   });
-  return { headerFound: headerFound, candidates: candidates, issues: issues };
+  return { headerFound: headerFound, candidates: candidates, issues: issues, railDiagramIndices: railDiagramIndices, diagramFound: railDiagramIndices.length > 0 };
 }
 
 function tripRailPlan_(ss, parsed) {
@@ -3410,22 +3487,42 @@ function tripRailPlan_(ss, parsed) {
     const routes = row && tripEmployeeRouteIds_(row[2]);
     const leaves = (routes || []).filter(function (id) { return TRIP_FUSEN_ROUTES.includes(id); });
     const routeId = tripText_(candidate.routeId) || (leaves.length === 1 ? leaves[0] : '');
-    const vehicle = tripText_(candidate.vehicle) ? tripRoomValue_(candidate.vehicle) : '';
+    const trainValue = tripRailTrain_(candidate.vehicle), vehicle = trainValue.vehicle;
     const seat = tripText_(candidate.seat) ? tripRoomValue_(candidate.seat) : '';
+    const car = tripRailCar_(candidate.car), requestedLeg = tripRailLeg_(candidate.leg);
+    let leg = requestedLeg || trainValue.leg;
     const departure = tripRailTime_(candidate.departure), arrival = tripRailTime_(candidate.arrival);
+    const ownPrevious = previous.filter(function (r) { return r[0] === key && r[1] === routeId; });
+    if (!leg) {
+      const supplied = (parsed.candidates || []).filter(function (item) {
+        return tripRoomNormalizeName_(item.name) === tripRoomNormalizeName_(candidate.name) &&
+          (tripRailLeg_(item.leg) || tripRailTrain_(item.vehicle).leg) && (!vehicle || tripRailTrain_(item.vehicle).vehicle === vehicle);
+      }).map(function (item) { return tripRailLeg_(item.leg) || tripRailTrain_(item.vehicle).leg; });
+      const unique = Array.from(new Set(supplied));
+      if (unique.length === 1) leg = unique[0];
+      else if (!unique.length && ownPrevious.length === 1) leg = tripRailLeg_(ownPrevious[0][8]) || '';
+      else if (!unique.length && vehicle) {
+        const sameTrain = ownPrevious.filter(function (r) { return tripText_(r[2]) === vehicle; });
+        if (sameTrain.length === 1) leg = tripRailLeg_(sameTrain[0][8]) || '';
+      }
+    }
     let reason = !matches.length ? 'employee_not_found' : matches.length !== 1 || !key || keys[key] !== 1 ? 'ambiguous_employee' :
       tripText_(row[4]) !== '啟用' ? 'employee_disabled' : leaves.length !== 1 ? 'invalid_dining_route' :
       !leaves.includes(routeId) || !configured.includes(routeId) ? 'route_mismatch' :
-      (tripText_(candidate.vehicle) && !vehicle) || (tripText_(candidate.seat) && !seat) ? 'invalid_vehicle' :
-      departure === null || arrival === null ? 'invalid_rail_time' : !vehicle && !seat && !departure && !arrival ? 'invalid_vehicle' : '';
-    const assignmentKey = routeId + '\u0000' + key;
-    const existing = previous.filter(function (r) { return r[0] === key && r[1] === routeId; });
+      (tripText_(candidate.vehicle) && !vehicle) || (tripText_(candidate.seat) && !seat) || car === null || requestedLeg === null ||
+        (requestedLeg && trainValue.leg && requestedLeg !== trainValue.leg) ? 'invalid_vehicle' :
+      departure === null || arrival === null ? 'invalid_rail_time' : !vehicle && !seat && !car && !departure && !arrival ? 'invalid_vehicle' :
+      !leg && ownPrevious.length > 1 ? 'conflicting_vehicle' : '';
+    const assignmentKey = routeId + '\u0000' + key + '\u0000' + leg;
+    let existing = ownPrevious.filter(function (r) { return (tripRailLeg_(r[8]) || '') === leg; });
+    if (!existing.length && leg === '去程') existing = ownPrevious.filter(function (r) { return !tripRailLeg_(r[8]); });
     if (!reason && existing.length > 1) reason = 'conflicting_vehicle';
     if (reason) { issues.push({ source: candidate.source, value: candidate.name, reason: reason }); return; }
     const prior = existing[0] || [];
     if (!selected[assignmentKey]) selected[assignmentKey] = { participantKey: key, name: tripText_(row[1]), routeId: routeId,
-      vehicle: tripText_(prior[2]), seat: tripText_(prior[4]), departure: tripText_(prior[5]), arrival: tripText_(prior[6]), supplied: Object.create(null) };
-    const entry = selected[assignmentKey], values = { vehicle: vehicle, seat: seat, departure: departure, arrival: arrival };
+      vehicle: tripText_(prior[2]), seat: tripText_(prior[4]), departure: tripText_(prior[5]), arrival: tripText_(prior[6]),
+      car: tripText_(prior[7]), leg: leg, supplied: Object.create(null) };
+    const entry = selected[assignmentKey], values = { vehicle: vehicle, seat: seat, departure: departure, arrival: arrival, car: car };
     Object.keys(values).forEach(function (field) {
       if (!values[field]) return;
       if (entry.supplied[field] && entry[field] !== values[field]) {
@@ -3435,7 +3532,7 @@ function tripRailPlan_(ss, parsed) {
   });
   const assignments = Object.keys(selected).map(function (key) {
     const a = selected[key]; return { participantKey: a.participantKey, name: a.name, routeId: a.routeId,
-      vehicle: a.vehicle, seat: a.seat, departure: a.departure, arrival: a.arrival };
+      vehicle: a.vehicle, seat: a.seat, departure: a.departure, arrival: a.arrival, car: a.car, leg: a.leg };
   });
   return { assignments: assignments, issues: issues, routeIds: TRIP_FUSEN_ROUTES.filter(function (id) {
     return assignments.some(function (a) { return a.routeId === id; });
@@ -3701,14 +3798,30 @@ function tripRailReply_(ss, access, routeIds) {
   const sections = railRoutes.map(function (routeId) {
     if (routeId === 'R01') return TRIP_FUSEN_PENDING;
     const trains = rail.rows.filter(function (row) { return row[0] === key && row[1] === routeId; });
-    const train = trains.length === 1 && tripRoomNormalizeName_(trains[0][3]) === tripRoomNormalizeName_(own[1]) ? trains[0] : null;
-    const details = train ? [[4, '座位號'], [5, '高鐵時間'], [6, '抵達目的地時間']].filter(function (item) {
-      return !!tripText_(train[item[0]]);
-    }).map(function (item) { return item[1] + '：' + tripMessageText_(train[item[0]], 100); }) : [];
-    let text = '高鐵車次為：' + (train ? tripMessageText_(train[2], 100) || (details.length ? '' : '尚未安排') : '尚未安排') +
-      (details.length ? '\n' + details.join('\n') : '');
+    const seen = Object.create(null);
+    const valid = trains.length && trains.every(function (row) {
+      const leg = tripRailLeg_(row[8]) || tripRailTrain_(row[2]).leg;
+      if (leg === null || seen[leg] || tripRoomNormalizeName_(row[3]) !== tripRoomNormalizeName_(own[1])) return false;
+      seen[leg] = true; return true;
+    });
+    let lines = [];
+    if (valid) trains.slice().sort(function (a, b) {
+      return ((tripRailLeg_(a[8]) || tripRailTrain_(a[2]).leg) === '回程' ? 1 : 0) -
+        ((tripRailLeg_(b[8]) || tripRailTrain_(b[2]).leg) === '回程' ? 1 : 0);
+    }).forEach(function (train) {
+      const trainValue = tripRailTrain_(train[2]), pieces = [], vehicle = tripMessageText_(trainValue.vehicle, 100), car = tripRailCar_(train[7]), seat = tripMessageText_(train[4], 100);
+      if (vehicle) pieces.push((tripRailLeg_(train[8]) || trainValue.leg || '') + vehicle + '班次');
+      if (car) pieces.push('第' + car + '車廂');
+      if (seat) pieces.push('座位' + seat);
+      if (!vehicle && !car && !seat) {
+        if (tripText_(train[5])) pieces.push('高鐵時間：' + tripMessageText_(train[5], 100));
+        if (tripText_(train[6])) pieces.push('抵達目的地時間：' + tripMessageText_(train[6], 100));
+      }
+      if (pieces.length) lines.push(pieces.join(' / '));
+    });
+    let text = '高鐵車次為：' + (lines.length ? lines.join('\n') : '尚未安排');
     if (routeIds.length > 1) text = '【' + tripRouteLabel_(routeId) + '】\n' + text;
     return text;
   });
-  return sections.join('\n\n').slice(0, 3800);
+  return (tripMessageText_(own[1], 100) + '\n' + sections.join('\n\n')).slice(0, 3800);
 }

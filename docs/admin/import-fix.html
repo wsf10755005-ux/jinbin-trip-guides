@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>福森號車次與座位更新｜金賓員工旅遊</title>
 <link rel="stylesheet" href="admin.css?v=20261105">
-<script src="import-fix.js?v=fusen-menu-image3" defer></script>
+<script src="import-fix.js?v=rail-car-seat1" defer></script>
 </head>
 <body>
 <header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>福森號車次與座位更新</h1></div></header>
@@ -21,7 +21,7 @@
 <section class="reminder-card">
 <h2>1．更新 Apps Script</h2>
 <button class="primary full" id="copy-apps" disabled>正在載入…</button>
-<p><a href="https://github.com/wsf10755005-ux/jinbin-trip-guides/blob/35823deaaee9d3b4753d2d3cf476444364c51a53/docs/update-line/apps-script.txt" target="_blank" rel="noopener noreferrer">直接開啟完整 Apps Script 程式 ↗</a></p>
+<p><a href="https://github.com/wsf10755005-ux/jinbin-trip-guides/blob/main/docs/update-line/apps-script.txt" target="_blank" rel="noopener noreferrer">直接開啟完整 Apps Script 程式 ↗</a></p>
 <a class="text-button" href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">開啟 Apps Script ↗</a>
 <p>開啟 Code.gs，全選原程式，貼上完整程式並儲存。</p>
 <p>到「部署 → 管理部署作業 → 編輯」，選擇「新版本」後按「部署」，沿用原本的網址。</p>
@@ -37,6 +37,14 @@
 <p>仍看到舊選單時，在 LINE 傳送「更新選單」。系統會重新套用，並向 LINE 確認目前為四格或六格；未成功時會顯示錯誤代碼。</p>
 </section>
 <p id="setup-status" role="status" class="field-hint"></p>
+<section class="reminder-card">
+<h2>高鐵車廂與座位</h2>
+<p>可直接傳送原本的高鐵座位圖 Excel，不用逐筆整理。系統讀取去程803、805與回程666座位表，將各人的班次、車廂和座位分開保存。</p>
+<p>欄位式名單可使用「姓名」「高鐵車次」「車廂」「座位」表頭；原本的「座位號」也能辨識。去程與回程會依原檔標示顯示。</p>
+<p>點「高鐵車次」後，第一行顯示本人姓名，下面每一行顯示一段搭乘資料，例如：</p>
+<p style="white-space:pre-line">範例姓名<br>高鐵車次為：去程803班次 / 第4車廂 / 座位4D<br>回程666班次 / 第3車廂 / 座位3E</p>
+<p>上傳後先核對預覽，按一次「確認匯入」才會寫入。原本的遊覽車及福森號車次各自保留。</p>
+</section>
 <section class="reminder-card">
 <h2>3．匯入福森號座位圖</h2>
 <ol>
