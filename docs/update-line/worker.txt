@@ -575,7 +575,9 @@ async function prepareFusenMenu(env, deadline) {
     }
   }
   // This fixed, versioned public asset is the only image source used for setup.
-  const bytes = await readFusenMenuImage(await fetchBounded(FUSEN_MENU_ASSET_URL, { redirect: 'error', cache: 'no-store' }));
+  // This Worker uses a pre-2026-12-22 compatibility date. "manual" avoids
+  // unsupported redirect:"error"; fetchBounded still rejects every 3xx.
+  const bytes = await readFusenMenuImage(await fetchBounded(FUSEN_MENU_ASSET_URL, { redirect: 'manual', cache: 'no-store' }));
   if (!richMenuId) {
     const created = await readJson(await fetchBounded('https://api.line.me/v2/bot/richmenu', {
       method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(definition)
