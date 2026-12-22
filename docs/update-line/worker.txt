@@ -112,11 +112,12 @@ async function handleEvent(event, env) {
   const requestText = event.type === 'postback' ? (event.postback?.data || '') :
     typeof event.message?.text === 'string' ? event.message.text.trim() : '';
   const importConfirmation = /^room-import:confirm:[A-Za-z0-9_-]{16,80}$/.test(requestText);
+  const menuRepairRequest = ['更新選單', '修復選單'].includes(requestText);
   const importRequest = /^(?:room-import:|dining-import:|房號批次更新(?:\s|$)|福森號車次匯入$|匯入福森號車次$)/u.test(requestText);
   try {
     text = event.source?.type !== 'user' || !event.source.userId
       ? '為保護個人資料，請在官方帳號的一對一聊天室查詢行程。'
-      : await buildReply(requestText, event.source.userId, env, now + (importConfirmation ? 26000 : 18000), menuContext);
+      : await buildReply(requestText, event.source.userId, env, now + (menuRepairRequest ? 23000 : importConfirmation ? 26000 : 18000), menuContext);
   } catch (error) {
     // Never log request bodies, API responses, names, user IDs, tokens or URLs.
     const code = logApiError('Employee API request failed', error);
@@ -139,7 +140,7 @@ async function handleEvent(event, env) {
       signal: AbortSignal.timeout(Math.max(1, Math.min(8000, now + 29000 - Date.now())))
     });
     if (!response.ok) console.error('LINE reply failed', response.status);
-    else if (!importRequest && event.source?.type === 'user' && event.source.userId && env.APPS_SCRIPT_URL && env.API_SECRET) {
+    else if (!importRequest && !menuRepairRequest && event.source?.type === 'user' && event.source.userId && env.APPS_SCRIPT_URL && env.API_SECRET) {
       try { await syncGuideMenu(event.source.userId, env, menuContext.variant, now + 29000); }
       catch (error) { logApiError('Guide menu sync failed', error); }
     }
@@ -442,6 +443,48 @@ async function syncGuideMenu(lineUserId, env, variant, deadline = Date.now() + 1
   }
 }
 
+async function repairGuideMenu(lineUserId, env, deadline) {
+  try {
+    const access = await appsScript(env, 'lookup', { lineUserId }, deadline);
+    if (access.status !== 'approved') return NAME_REQUIRED;
+    const routes = Array.isArray(access.employee?.routeIds) ? access.employee.routeIds
+      : typeof access.employee?.routeId === 'string' ? access.employee.routeId.split(',') : [];
+    const variant = ['fusen', 'standard'].includes(access.menuVariant) ? access.menuVariant
+      : routes.some(route => ['R01', 'R01-AC', 'R01-BD'].includes(route)) ? 'fusen' : 'standard';
+    await ensureLineMenuAccount(env, deadline);
+    const richMenuId = variant === 'fusen' ? await ensureFusenMenu(env, deadline) : STANDARD_RICH_MENU_ID;
+    const endpoint = `https://api.line.me/v2/bot/user/${encodeURIComponent(lineUserId)}/richmenu`;
+    const headers = { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` };
+    const linked = await fetch(`${endpoint}/${richMenuId}`, {
+      method: 'POST', headers, signal: menuSetupSignal(deadline)
+    });
+    if (!linked.ok) throw new EmployeeApiError('LINE_MENU_REPAIR_LINK_FAILED', { httpStatus: linked.status });
+    const current = await fetch(endpoint, { headers, signal: menuSetupSignal(deadline) });
+    if (!current.ok) throw new EmployeeApiError('LINE_MENU_REPAIR_VERIFY_FAILED', { httpStatus: current.status });
+    const actual = await current.json();
+    if (actual?.richMenuId !== richMenuId) throw new EmployeeApiError('LINE_MENU_REPAIR_VERIFY_FAILED');
+    const response = await fetch(`https://api.line.me/v2/bot/richmenu/${richMenuId}`, {
+      headers, signal: menuSetupSignal(deadline)
+    });
+    if (!response.ok) throw new EmployeeApiError('LINE_MENU_REPAIR_VERIFY_FAILED', { httpStatus: response.status });
+    const menu = await response.json();
+    const labels = variant === 'fusen' ? ['行程', '遊覽車車次', '桌次', '高鐵車次', '旅遊攻略', '福森號車次']
+      : ['行程', '車次', '桌次', '旅遊攻略'];
+    if (!Array.isArray(menu.areas) || menu.areas.length !== labels.length ||
+        menu.areas.some((area, index) => area.action?.type !== 'message' || area.action.text !== labels[index])) {
+      throw new EmployeeApiError('LINE_MENU_REPAIR_DEFINITION_INVALID');
+    }
+    return variant === 'fusen'
+      ? 'LINE 已確認套用六格選單，包含「福森號車次」。請把下方選單收起再展開；若仍顯示舊圖，請離開聊天室再進入。'
+      : 'LINE 已確認套用四格選單，目前交通查詢對應台中南投。請把下方選單收起再展開。';
+  } catch (error) {
+    const code = logApiError('Manual menu refresh failed', error);
+    const status = error instanceof EmployeeApiError && Number.isInteger(error.details?.httpStatus)
+      ? `（HTTP ${error.details.httpStatus}）` : '';
+    return `選單尚未更新成功，請把這個代碼貼給承辦人：\n${code}${status}`;
+  }
+}
+
 function menuSetupSignal(deadline, limit = 5000) {
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw new EmployeeApiError('LINE_GUIDE_MENU_SETUP_TIMEOUT');
@@ -637,6 +680,7 @@ async function appsScript(env, action, fields, deadline) {
 }
 
 async function buildReply(message, lineUserId, env, deadline, menuContext = {}) {
+  if (['更新選單', '修復選單'].includes(message)) return repairGuideMenu(lineUserId, env, deadline);
   if (['福森號車次匯入', '匯入福森號車次'].includes(message)) {
     const access = await appsScript(env, 'roomAdmin', { operation: 'authorize', lineUserId }, deadline);
     return access.status === 'approved'

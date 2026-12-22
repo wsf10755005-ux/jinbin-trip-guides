@@ -1,1 +1,72 @@
-[1:106-1:107]: Unexpected token: ')'
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>福森號車次與座位更新｜金賓員工旅遊</title>
+<link rel="stylesheet" href="admin.css?v=20261105">
+<script src="import-fix.js?v=fusen-menu-repair1" defer></script>
+</head>
+<body>
+<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>福森號車次與座位更新</h1></div></header>
+<main>
+<p class="notice">本次版本：fusen-seat-20261222。請依序更新 Apps Script 和 Cloudflare Worker。</p>
+<section class="reminder-card">
+<h2>新增第六個按鈕「福森號車次」</h2>
+<p>點選後顯示自己的車廂與座位，例如：</p>
+<p><strong>您福森號的車次為：第1車 1-1</strong></p>
+<p>沒有安排時顯示「您福森號的車次為：尚未安排」。遊覽車與高鐵仍使用各自的按鈕查詢。</p>
+<img src="../assets/rich-menu-six.png?v=fusen-seat-20261222" alt="六格選單：行程、遊覽車車次、桌次、高鐵車次、旅遊攻略、福森號車次" style="display:block;width:100%;height:auto;margin-top:16px">
+</section>
+<section class="reminder-card">
+<h2>1．更新 Apps Script</h2>
+<button class="primary full" id="copy-apps" disabled>正在載入…</button>
+<p><a href="https://github.com/wsf10755005-ux/jinbin-trip-guides/blob/35823deaaee9d3b4753d2d3cf476444364c51a53/docs/update-line/apps-script.txt" target="_blank" rel="noopener noreferrer">直接開啟完整 Apps Script 程式 ↗</a></p>
+<a class="text-button" href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">開啟 Apps Script ↗</a>
+<p>開啟 Code.gs，全選原程式，貼上完整程式並儲存。</p>
+<p>到「部署 → 管理部署作業 → 編輯」，選擇「新版本」後按「部署」，沿用原本的網址。</p>
+</section>
+<section class="reminder-card">
+<h2>2．更新 Cloudflare Worker</h2>
+<button class="primary full" id="copy-worker" disabled>正在載入…</button>
+<p><a href="https://github.com/wsf10755005-ux/jinbin-trip-guides/blob/main/docs/update-line/worker.txt" target="_blank" rel="noopener noreferrer">直接開啟完整 Worker 程式 ↗</a></p>
+<a class="text-button" href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">開啟 Cloudflare ↗</a>
+<p>開啟 employee-trip-line-bot，進入「編輯程式碼」。</p>
+<p>在 index.js 全選原程式，貼上完整 Worker 程式，再按「部署」。</p>
+<p class="field-hint">兩邊部署完成後，系統會在約 1 分鐘內開始自動套用對應選單，不必另外上傳選單圖片。</p>
+<p>仍看到舊選單時，在 LINE 傳送「更新選單」。系統會重新套用，並向 LINE 確認目前為四格或六格；未成功時會顯示錯誤代碼。</p>
+</section>
+<p id="setup-status" role="status" class="field-hint"></p>
+<section class="reminder-card">
+<h2>3．匯入福森號座位圖</h2>
+<ol>
+<li>管理員在官方帳號的一對一聊天室，傳送原本的 Excel 座位圖。</li>
+<li>同一本保留「第一梯」與「第二梯」兩個分頁，不用拆檔。系統分別辨識兩梯次的第1車至第5車，以及各座位下方的姓名。</li>
+<li>核對預覽的「福森號車次」與兩梯次人數，按一次「確認匯入」才會一起寫入。</li>
+</ol>
+<p>兩梯次的相同車號、座位號會分開保存。姓名需符合已匯入的名單及梯次；無法配對時，預覽會列出問題。</p>
+<p>以目前提供的兩分頁範例，共第一梯66人、第二梯65人；之後可直接傳更新後的 Excel。</p>
+<p class="field-hint">也可先傳「福森號車次匯入」查看操作提示。匯入與查詢會使用獨立的福森號安排資料。</p>
+</section>
+<section class="reminder-card">
+<h2>4．確認部署版本</h2>
+<button class="secondary full" id="check-build">檢查兩邊部署版本</button>
+<p id="health-status" role="status" class="field-hint" style="white-space:pre-line">部署完成後，可按上方按鈕確認。</p>
+</section>
+<section class="reminder-card">
+<h2>手機調整交通切換時間</h2>
+<a class="text-button" href="https://docs.google.com/spreadsheets/d/1G8WiHGhHtCXHHdpuIJYJ0kt97RmokG831ETA1bTs7ss/edit#gid=114" target="_blank" rel="noopener noreferrer">開啟「交通切換設定」試算表 ↗</a>
+<p>C2 是福森號第 1 梯次，C3 是第 2 梯次。兩格目前都是 <strong>2027-01-05 00:00</strong>，時間以台灣時間為準。</p>
+<p>修改 C 欄「切換時間」即可，請用 <strong>yyyy-MM-dd HH:mm</strong> 格式，例如 2027-01-05 00:00。請保留原本的路線 ID。</p>
+<p>想重複測試時，填過去的時間，兩方案都參加的人就會改為只查台中南投車次；填未來的時間，則恢復福森號交通查詢。選單約 1 分鐘後開始更新，也可在 LINE 查詢確認。</p>
+<p class="field-hint">這個設定只調整交通查詢與對應按鈕。行程、桌次、旅遊攻略仍會一起顯示；只參加福森號的人仍保留福森號交通查詢。</p>
+</section>
+<section class="reminder-card">
+<h2>更新後的選單</h2>
+<p>福森號參加者：行程、遊覽車車次、桌次、高鐵車次、旅遊攻略、福森號車次。</p>
+<p>台中南投參加者：行程、車次、桌次、旅遊攻略。</p>
+<p>「福森號車次」顯示森林鐵路車廂與座位；「高鐵車次」顯示高鐵座位及時間；「遊覽車車次」顯示接駁車資訊。</p>
+</section>
+</main>
+</body>
+</html>
