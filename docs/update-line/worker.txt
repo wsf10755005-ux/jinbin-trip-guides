@@ -754,13 +754,25 @@ async function buildReply(message, lineUserId, env, deadline, menuContext = {}) 
       }
       diningMessage = result.diningReply;
     }
-    const notices = [morningMessage, pendingMessage, diningMessage].filter(Boolean);
+    let itineraryMessage = null;
+    if (topic === '行程' && Object.hasOwn(result, 'itineraryText')) {
+      if (!validText(result.itineraryText)) throw new EmployeeApiError('APPS_ITINERARY_TEXT_INVALID');
+      itineraryMessage = result.itineraryText;
+    }
+    const dynamicItinerary = topic === '行程' && result.itineraryDynamic === true;
+    const notices = [itineraryMessage, morningMessage, pendingMessage, diningMessage].filter(Boolean);
     let usedItineraryFallback = false;
     let imageUrls = topic === '桌次'
       ? result.imageUrls !== undefined ? result.imageUrls : result.imageUrl !== undefined ? [result.imageUrl] : undefined
       : undefined;
     if (topic === '行程') {
       imageUrls = result.imageUrls !== undefined ? result.imageUrls : result.imageUrl !== undefined ? [result.imageUrl] : undefined;
+      if ((dynamicItinerary || itineraryMessage) && (imageUrls === undefined || Array.isArray(imageUrls) && imageUrls.length === 0)) {
+        const currentText = itineraryMessage || result.reply;
+        if (!validText(currentText)) throw new EmployeeApiError('APPS_ITINERARY_TEXT_INVALID');
+        const messages = [currentText, ...notices.filter(notice => notice !== currentText)];
+        return messages.length === 1 ? messages[0] : messages;
+      }
       if (imageUrls === undefined) {
         if (!validText(result.reply)) throw new EmployeeApiError('APPS_REPLY_INVALID', { action: 'trip' });
         // The Sheet links this note to the route's image URL. This also works
@@ -941,7 +953,7 @@ async function handleAdminRequest(request, env) {
   if (request.method === 'OPTIONS') return adminResponse(null, 204);
   const path = new URL(request.url).pathname;
   if (path === '/admin/health' && request.method === 'GET') {
-    return adminResponse({ service: 'employee-trip', build: 'fusen-seat-20261222',
+    return adminResponse({ service: 'employee-trip', build: 'fusen-seat-20261222', syncImport: 'itinerary-reminders-v1',
       adminConfigured: typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.trim().length >= 12 });
   }
   if (!['/admin/login', '/admin/reminders'].includes(path)) return adminResponse({ error: '找不到此功能。' }, 404);

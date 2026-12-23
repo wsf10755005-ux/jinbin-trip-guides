@@ -17,7 +17,7 @@
     let source = '';
     try {
       let text = '';
-      const urls = [`${sourceRoot}/${item.file}.txt?loader=rail-ticket2`, `../update-line/${item.file}.txt?v=${version}&loader=rail-ticket2`];
+      const urls = [`${sourceRoot}/${item.file}.txt?loader=sync-import1`, `../update-line/${item.file}.txt?v=${version}&loader=sync-import1`];
       for (const url of urls) {
         try {
           const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
@@ -25,6 +25,7 @@
           const candidate = await response.text();
           if (!candidate.includes(`build: '${version}'`)) continue;
           if (item.id === 'apps' && !candidate.includes("railFormat: 'car-seat-v1'")) continue;
+          if (!candidate.includes("syncImport: 'itinerary-reminders-v1'")) continue;
           if (item.id === 'worker' && !candidate.includes('async function repairGuideMenu(')) continue;
           text = candidate;
           break;
@@ -73,7 +74,7 @@
         const response = await fetch(item.url, { cache: 'no-store', redirect: 'follow', signal: controller.signal });
         if (!response.ok) throw Error('health_unavailable');
         const result = await response.json();
-        return { label: item.label, current: result.build === version &&
+        return { label: item.label, current: result.build === version && result.syncImport === 'itinerary-reminders-v1' &&
           (item.label !== 'Apps Script' || result.railFormat === 'car-seat-v1') };
       } finally { clearTimeout(timer); }
     }));

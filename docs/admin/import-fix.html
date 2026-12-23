@@ -3,14 +3,28 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<title>福森號車次與座位更新｜金賓員工旅遊</title>
+<title>Excel 一次同步更新｜金賓員工旅遊</title>
 <link rel="stylesheet" href="admin.css?v=20261105">
-<script src="import-fix.js?v=rail-ticket2" defer></script>
+<script src="import-fix.js?v=sync-import1" defer></script>
 </head>
 <body>
-<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>福森號車次與座位更新</h1></div></header>
+<header class="topbar"><div><span class="brand">金賓員工旅遊</span><h1>Excel 一次同步更新</h1></div></header>
 <main>
 <p class="notice">本次版本：fusen-seat-20261222。請依序更新 Apps Script 和 Cloudflare Worker。</p>
+<section class="reminder-card">
+<h2>以後只要上傳一份 Excel</h2>
+<p>先完成下方 Apps Script、Worker 各一次程式更新。之後保留原高鐵座位表，加入「行程更新」「集合提醒」分頁，就能一次預覽、一次確認，同時更新三類資料。</p>
+<a class="primary full" href="sync-update-template.xlsx?v=sync-import1" download="一次同步更新範本.xlsx">下載一次同步更新範本</a>
+<ol>
+<li>把範本內「行程更新」「集合提醒」兩個分頁複製到原高鐵 Excel，原座位圖分頁保留。</li>
+<li>「行程更新」填寫受影響路線、日期的完整當日行程。其他日期與路線保留原資料。</li>
+<li>「集合提醒」填寫提醒名稱、實際集合時間與地點。提醒名稱請沿用；舊提醒無名稱且同日有多筆時，再填原集合時間供系統配對。</li>
+<li>整本 Excel 傳給官方帳號，核對所有異動後，按一次「確認匯入」。</li>
+</ol>
+<p>集合時間需距當下至少11分鐘，提醒固定提前10分鐘發送。請填旅行社確認的集合時間，不會拿高鐵發車時間代替集合時間。</p>
+<p>行程更新會同步顯示於 LINE 與線上攻略。可在「行程圖片網址」一起填新圖網址；未附新圖時，LINE 改顯示最新文字行程。</p>
+<p class="field-hint">兩個候選方案保留在範本說明頁，正式輸入頁為空白。等方案與接駁、票務確認後，再填入實際資料。</p>
+</section>
 <section class="reminder-card">
 <h2>新增第六個按鈕「福森號車次」</h2>
 <p>點選後顯示自己的車廂與座位，例如：</p>
