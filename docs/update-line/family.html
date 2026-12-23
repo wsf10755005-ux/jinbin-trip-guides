@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#214b40">
+<title>家屬查詢功能更新</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f5ed;color:#214b40;font:16px/1.8 system-ui,-apple-system,'Microsoft JhengHei',sans-serif}main{max-width:700px;margin:auto;padding:30px 22px 50px}h1{font-size:27px;line-height:1.4}h2{font-size:21px;margin-top:30px}p,li{color:#526458}li{margin:8px 0}button,.download{display:block;width:100%;padding:15px;margin:12px 0;border:1px solid #214b40;border-radius:5px;background:#214b40;color:#fff;font:600 16px/1.5 inherit;text-align:center;text-decoration:none;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.download{background:white;color:#214b40}a{color:#214b40}.status{font-size:14px;min-height:26px}textarea{width:100%;height:180px;font:12px/1.5 monospace;margin-top:12px}details{font-size:14px}code{background:#e8ecdf;padding:2px 6px;border-radius:4px}.note{padding:15px 18px;background:#e8ecdf}.small{font-size:14px}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #b39765;outline-offset:4px}
+</style>
+</head>
+<body><main>
+<h1>家屬查詢功能更新</h1>
+<p>這次需要更新下面兩處程式，完成後預設仍為關閉。更新程式不會自動開啟家屬查詢。</p>
+<p class="note">平常查看自己 → 輸入家屬姓名 → 選一項資料 → 顯示家屬資料 → 自動回到查看自己。再查家屬其他資料，請重新輸入家屬姓名。</p>
+<section data-source="apps-script.txt" data-check="tripFamily_">
+<h2>1．更新 Apps Script</h2>
+<button disabled>正在準備完整程式…</button><div class="status" role="status" aria-live="polite"></div>
+<a class="download" href="./apps-script.txt?v=family-one-shot-v1" target="_blank" rel="noopener">直接開啟完整 Apps Script 程式</a>
+<ol><li>開啟原本的<a href="https://script.google.com/home" target="_blank" rel="noopener">員旅 Apps Script 專案</a>，進入 <code>Code.gs</code>。</li><li>全選原程式、貼上完整新版，儲存。</li><li>右上「部署」→「管理部署作業」→鉛筆「編輯」→版本選「新版本」→「部署」。請更新原部署，保留原本的 API 網址。</li></ol>
+<details><summary>無法複製時，展開手動全選</summary><textarea readonly spellcheck="false" aria-label="完整 Apps Script 程式"></textarea></details>
+</section>
+<section data-source="worker.txt" data-check="familySelectionReply">
+<h2>2．更新 Cloudflare Worker</h2>
+<button disabled>正在準備完整程式…</button><div class="status" role="status" aria-live="polite"></div>
+<a class="download" href="./worker.txt?v=family-one-shot-v1" target="_blank" rel="noopener">直接開啟完整 Worker 程式</a>
+<ol><li>開啟<a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a> → Workers &amp; Pages → <code>employee-trip-line-bot</code>。</li><li>按「Edit code／編輯程式碼」，全選原程式、貼上完整新版。</li><li>按「Deploy／部署」。原本的四個機密變數沿用，不必重新填入。</li></ol>
+<details><summary>無法複製時，展開手動全選</summary><textarea readonly spellcheck="false" aria-label="完整 Worker 程式"></textarea></details>
+</section>
+<h2>更新後的使用方式</h2>
+<ul><li>管理員輸入 <code>開啟家屬關係</code> 啟用；輸入 <code>關閉家屬關係</code> 關閉。</li><li>員工輸入 <code>我的家屬</code> 可查看自己帶的家屬姓名，也能直接輸入家屬全名。</li><li>輸入家屬姓名後，點選要查的行程、車次或桌次。座位會隨對應的車次顯示。</li><li>僅下一次查詢為家屬，之後恢復自己；要再查家屬其他資料，重新輸入家屬姓名。</li><li>目前以名單上的員工 ID 與排列判定同行家屬；支援一位員工帶多位家屬。後續名單匯入會保留所屬員工，避免新增列造成誤配。</li></ul>
+<p class="small">本頁提供完整程式與複製功能，不會自動登入、部署、改綁定或傳送 LINE 通知。</p>
+</main>
+<script>
+for(const section of document.querySelectorAll('[data-source]')){
+const button=section.querySelector('button'),status=section.querySelector('.status'),textarea=section.querySelector('textarea');let source='';
+fetch('./'+section.dataset.source+'?v=family-one-shot-v1',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.text();}).then(text=>{if(!text.includes(section.dataset.check))throw Error();source=text;textarea.value=text;button.disabled=false;button.textContent='複製完整新版程式';status.textContent='完整程式已準備好。';}).catch(()=>{button.textContent='載入失敗，請重新整理';status.textContent='也可以按「直接開啟完整程式」手動全選複製。';});
+button.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(source);button.textContent='已複製';status.textContent='請到對應平台全選原程式，貼上並部署。';}catch{section.querySelector('details').open=true;textarea.focus();textarea.select();textarea.setSelectionRange(0,source.length);let copied=false;try{copied=document.execCommand('copy');}catch{}status.textContent=copied?'已複製。請到對應平台貼上並部署。':'請在下方程式全選、複製，再到對應平台貼上並部署。';}});
+}
+</script></body></html>

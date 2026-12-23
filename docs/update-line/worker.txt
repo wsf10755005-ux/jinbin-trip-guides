@@ -704,6 +704,24 @@ async function appsScript(env, action, fields, deadline) {
 }
 
 async function buildReply(message, lineUserId, env, deadline, menuContext = {}) {
+  if (['開啟家屬關係', '關閉家屬關係'].includes(message)) {
+    const operation = message === '開啟家屬關係' ? 'enable' : 'disable';
+    const result = await appsScript(env, 'family', { operation, lineUserId }, deadline);
+    if (result.status === 'forbidden') return ROOM_ADMIN_ONLY;
+    if (result.status === 'approved') throw new EmployeeApiError('APPS_FAMILY_RESPONSE_INVALID');
+    if (result.status !== 'ok') return familyStatusReply(result.status);
+    if (result.enabled !== (operation === 'enable')) throw new EmployeeApiError('APPS_FAMILY_RESPONSE_INVALID');
+    return result.enabled
+      ? '已開啟家屬關係。員工輸入自己同行家屬的姓名後，可選一項資料查詢；查完立即回到查詢自己。'
+      : '已關閉家屬關係。所有查詢恢復為自己的資料。';
+  }
+  if (['我的家屬', '家屬關係', '家屬'].includes(message)) {
+    const result = await appsScript(env, 'family', { operation: 'list', lineUserId }, deadline);
+    if (result.status !== 'approved') return familyStatusReply(result.status);
+    if (['fusen', 'standard'].includes(result.menuVariant)) menuContext.variant = result.menuVariant;
+    return familySelectionReply(result, 'family_list');
+  }
+  if (message.startsWith('family:')) return '家屬查詢操作已失效，請重新輸入家屬姓名，再選擇一項資料。';
   if (['更新選單', '修復選單'].includes(message)) return repairGuideMenu(lineUserId, env, deadline);
   if (['福森號車次匯入', '匯入福森號車次'].includes(message)) {
     const access = await appsScript(env, 'roomAdmin', { operation: 'authorize', lineUserId }, deadline);
@@ -742,9 +760,11 @@ async function buildReply(message, lineUserId, env, deadline, menuContext = {}) 
   else if (['unbound', 'disabled', 'pending', 'bind_rejected'].includes(result.status)) menuContext.variant = 'standard';
   if (result.status === 'approved') {
     if (result.responseType !== undefined) {
+      if (result.responseType === 'family_topics' && !topic) return familySelectionReply(result, 'family_topics');
       if (result.responseType !== 'usage_help' || topic) throw new EmployeeApiError('APPS_RESPONSE_INVALID');
       return usageGuideReply(result.menuVariant);
     }
+    const render = () => {
     const morningMessage = topic === '行程' ? r02MorningMessage(result) : null;
     const pendingMessage = topic && result.routeAssignmentPending === true ? FUSEN_ASSIGNMENT_PENDING : null;
     let diningMessage = null;
@@ -809,7 +829,10 @@ async function buildReply(message, lineUserId, env, deadline, menuContext = {}) 
       return messages.length === 1 ? messages[0] : messages;
     }
     return topic ? result.reply : bindingSuccessMessage(result);
+    };
+    return familyQueryReply(render(), result);
   }
+  if (['family_disabled', 'family_unavailable', 'member_not_found', 'forbidden'].includes(result.status)) return familyStatusReply(result.status);
   if (['unbound', 'disabled', 'pending', 'bind_rejected'].includes(result.status) && topic) return NAME_REQUIRED;
   if (helpRequested) return HELP;
   if (message === 'menu:room') return NAME_REQUIRED;
@@ -817,6 +840,77 @@ async function buildReply(message, lineUserId, env, deadline, menuContext = {}) 
   if (result.status === 'meeting_point_unavailable') return '集合地點資料尚未確認，請聯絡旅遊承辦人。';
   if (result.status === 'busy') return '系統忙碌中，請稍後重新輸入。';
   return TRIP_UNAVAILABLE;
+}
+
+function familyStatusReply(status) {
+  if (status === 'family_disabled') return '家屬關係功能目前關閉，請洽管理員開啟。';
+  if (['unbound', 'disabled', 'pending', 'bind_rejected'].includes(status)) return NAME_REQUIRED;
+  if (status === 'forbidden') return '此功能限已綁定且有員工 ID 的員工查詢自己帶的家屬。';
+  if (status === 'member_not_found') return '查無您的同行家屬，請確認姓名或洽旅遊承辦人。';
+  if (status === 'family_unavailable') return '家屬關係資料尚無法確認，請洽旅遊承辦人。';
+  if (status === 'busy') return '系統忙碌中，請稍後重新輸入。';
+  return '家屬查詢暫時無法使用，請稍後重新輸入家屬姓名。';
+}
+
+function validFamilyName(name) {
+  return typeof name === 'string' && name.trim() === name && name.length > 0 && name.length <= 50 &&
+    !/[\u0000-\u001f\u007f]/.test(name);
+}
+
+function validFamilyMember(member) {
+  return member && typeof member === 'object' && !Array.isArray(member) &&
+    typeof member.key === 'string' && /^DEP-[0-9a-f]{32}$/.test(member.key) && validFamilyName(member.name);
+}
+
+function familySelectionReply(result, type) {
+  if (result.responseType !== type || !['standard', 'fusen'].includes(result.menuVariant)) {
+    throw new EmployeeApiError('APPS_FAMILY_RESPONSE_INVALID');
+  }
+  if (type === 'family_list') {
+    const members = result.members;
+    if (!Array.isArray(members) || members.length > 100 || members.some(member => !validFamilyMember(member)) ||
+        new Set(members.map(member => member.key)).size !== members.length ||
+        new Set(members.map(member => member.name)).size !== members.length) {
+      throw new EmployeeApiError('APPS_FAMILY_RESPONSE_INVALID');
+    }
+    if (!members.length) return '目前沒有登記在您名下的同行家屬。';
+    const names = members.slice(0, 60).map(member => member.name).join('、');
+    return { type: 'text', text: `您的同行家屬：\n${names}${members.length > 60 ? '等' : ''}\n\n請點選或輸入家屬姓名，再選擇一項資料。每次查完都會回到查詢自己。`,
+      quickReply: { items: members.slice(0, 13).map(member => ({ type: 'action',
+        action: { type: 'message', label: member.name.slice(0, 20), text: member.name } })) } };
+  }
+  const topics = result.familyTopics;
+  const allowed = ['行程', '車次', '遊覽車車次', '高鐵車次', '福森號車次', '桌次'];
+  if (!validFamilyMember(result.member) || !Array.isArray(topics) || !topics.length || topics.length > 6 ||
+      topics.some(topic => !allowed.includes(topic)) || new Set(topics).size !== topics.length) {
+    throw new EmployeeApiError('APPS_FAMILY_RESPONSE_INVALID');
+  }
+  return { type: 'text', text: `要查看家屬「${result.member.name}」的哪項資料？\n\n僅下一次查詢會顯示這位家屬的資料，查完立即回到自己。要查家屬其他資料，請重新輸入家屬姓名。`,
+    quickReply: { items: topics.map(topic => ({ type: 'action', action: { type: 'message', label: topic, text: topic } })) } };
+}
+
+function familyQueryReply(value, result) {
+  if (!Object.hasOwn(result, 'familyMemberName')) return value;
+  if (!validFamilyName(result.familyMemberName)) throw new EmployeeApiError('APPS_FAMILY_RESPONSE_INVALID');
+  const prefix = `家屬：${result.familyMemberName}\n\n`;
+  const suffix = '\n\n本次查詢後已回到查詢自己；要查家屬其他資料，請重新輸入家屬姓名。';
+  if (typeof value === 'string') {
+    const text = prefix + value + suffix;
+    if (!validText(text)) throw new EmployeeApiError('APPS_FAMILY_RESPONSE_INVALID');
+    return text;
+  }
+  const messages = Array.isArray(value) ? value.slice() : [value];
+  const index = messages.findIndex(item => typeof item === 'string' || item?.type === 'text');
+  if (index >= 0) {
+    const item = messages[index];
+    const text = prefix + (typeof item === 'string' ? item : item.text) + suffix;
+    if (!validText(text)) throw new EmployeeApiError('APPS_FAMILY_RESPONSE_INVALID');
+    messages[index] = typeof item === 'string' ? text : { ...item, text };
+  } else {
+    if (messages.length >= 5) throw new EmployeeApiError('APPS_FAMILY_RESPONSE_INVALID');
+    messages.unshift({ type: 'text', text: `家屬：${result.familyMemberName}${suffix}` });
+  }
+  return messages;
 }
 
 function usageGuideReply(variant) {
@@ -953,7 +1047,7 @@ async function handleAdminRequest(request, env) {
   if (request.method === 'OPTIONS') return adminResponse(null, 204);
   const path = new URL(request.url).pathname;
   if (path === '/admin/health' && request.method === 'GET') {
-    return adminResponse({ service: 'employee-trip', build: 'fusen-seat-20261222', syncImport: 'itinerary-reminders-v1',
+    return adminResponse({ service: 'employee-trip', build: 'fusen-seat-20261222', syncImport: 'itinerary-reminders-v1', familyRelations: 'one-shot-v1',
       adminConfigured: typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.trim().length >= 12 });
   }
   if (!['/admin/login', '/admin/reminders'].includes(path)) return adminResponse({ error: '找不到此功能。' }, 404);

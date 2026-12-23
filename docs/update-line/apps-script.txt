@@ -4,6 +4,9 @@ const TRIP_DATABASE_ID = '1G8WiHGhHtCXHHdpuIJYJ0kt97RmokG831ETA1bTs7ss';
 const TRIP_APPROVED_STATUS = '已核准';
 const TRIP_PENDING_STATUS = '待審核';
 const TRIP_DEPENDENT_KEY_PREFIX = 'DEP-';
+const TRIP_FAMILY_ENABLED_PROPERTY = 'TRIP_FAMILY_RELATION_ENABLED';
+const TRIP_FAMILY_PENDING_PREFIX = 'TRIP_FAMILY_PENDING_';
+const TRIP_FAMILY_PENDING_MS = 5 * 60 * 1000;
 const TRIP_R02_MORNING_HEADER = '第二天上午選擇';
 const TRIP_R02_MORNING_CHOICES = ['飯店設施', '水蛙頭步道'];
 const TRIP_FUSEN_ROUTES = ['R01-AC', 'R01-BD'];
@@ -26,7 +29,7 @@ function doGet(e) {
     }
     return tripJson_(result);
   }
-  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'fusen-seat-20261222', railFormat: 'car-seat-v1', syncImport: 'itinerary-reminders-v1' });
+  return tripJson_({ success: true, status: 'ok', service: 'employee-trip', build: 'fusen-seat-20261222', railFormat: 'car-seat-v1', syncImport: 'itinerary-reminders-v1', familyRelations: 'one-shot-v1' });
 }
 
 function doPost(e) {
@@ -39,7 +42,7 @@ function doPost(e) {
     if (!secret || !body || typeof body !== 'object' || Array.isArray(body) || body.token !== secret) {
       return tripJson_({ success: false, status: 'unauthorized' });
     }
-    const userAction = ['lookup', 'bind', 'trip', 'portal', 'roomAdmin'].includes(body.action);
+    const userAction = ['lookup', 'bind', 'trip', 'portal', 'roomAdmin', 'family'].includes(body.action);
     if ((!userAction && !['claimReminders', 'ackReminder', 'adminReminders', 'menuAssignments', 'ackMenuAssignments'].includes(body.action)) ||
         (userAction && (typeof body.lineUserId !== 'string' || !/^U[0-9a-f]{32}$/.test(body.lineUserId)))) {
       return tripJson_({ success: false, status: 'invalid_request' });
@@ -48,6 +51,7 @@ function doPost(e) {
         (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 100 || /[\u0000-\u001f\u007f]/.test(body.name))) {
       return tripJson_({ success: false, status: 'invalid_request' });
     }
+    if (body.action === 'family' && !tripFamilyRequestValid_(body)) return tripJson_(tripStatus_('invalid_request'));
     if (body.action === 'ackReminder' &&
         (!tripSafeKey_(body.reminderId) || !tripSafeKey_(body.batchId) ||
          typeof body.retryKey !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.retryKey))) {
@@ -57,6 +61,7 @@ function doPost(e) {
     const ss = SpreadsheetApp.openById(TRIP_DATABASE_ID);
     let result;
     if (body.action === 'portal') result = tripPortal_(ss, body);
+    else if (body.action === 'family') result = tripFamily_(ss, body);
     else if (body.action === 'lookup') result = tripLookup_(ss, body.lineUserId);
     else if (body.action === 'bind') result = tripBind_(ss, body.lineUserId, body.name.trim());
     else if (body.action === 'trip') result = tripItinerary_(ss, body.lineUserId, body.name);
@@ -258,6 +263,8 @@ function tripPortal_(ss, body) {
     if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 5000) return tripStatus_('name_not_found');
     const access = tripLookup_(ss, body.lineUserId);
     if (access.status === 'approved') {
+      const selected = tripFamilySelectName_(ss, body.lineUserId, body.name.trim());
+      if (selected) return selected;
       return { success: true, status: 'approved', responseType: 'usage_help', menuVariant: access.menuVariant,
         reply: '此為機器人的使用方法，如若還有問題可以留言，或是撥打電話:0928955328，稍後會有專員回復您。' };
     }
@@ -276,8 +283,15 @@ function tripPortal_(ss, body) {
     return { success: true, status: 'approved', meetingPointCode: meetingPointCode, menuVariant: details.menuVariant,
       reply: '綁定成功！\n\n' + meeting + '\n\n請點選下方選單查詢' + services + '。' };
   }
+  const pending = tripFamilyTake_(body.lineUserId);
+  if (pending) return pending.error || tripFamilyRender_(ss, body.lineUserId, body.topic, pending.selection);
   const access = tripLookup_(ss, body.lineUserId, true);
   if (access.status !== 'approved') return access;
+  return tripPortalTopic_(ss, access, body.topic);
+}
+
+// Only trusted access produced by lookup or the checked family resolver enters here.
+function tripPortalTopic_(ss, access, topic) {
   const routeIds = access.employee.routeIds || tripEmployeeRouteIds_(access.employee.routeId);
   const dualTransport = routeIds.includes('R02') && routeIds.some(function (id) { return id === 'R01' || TRIP_FUSEN_ROUTES.includes(id); });
   const transportRoutes = dualTransport ? (access.menuVariant === 'standard' ? ['R02'] :
@@ -286,12 +300,12 @@ function tripPortal_(ss, body) {
     if (result && result.status === 'approved') result.menuVariant = access.menuVariant;
     return result;
   };
-  if (body.topic === '行程') return finish(tripItinerary_(ss, body.lineUserId, undefined, access));
+  if (topic === '行程') return finish(tripItinerary_(ss, undefined, undefined, access));
   let reply;
-  if (['車次', '遊覽車車次', '遊覽車次'].includes(body.topic)) return finish({ success: true, status: 'approved', reply: tripVehicleReply_(ss, access, transportRoutes) });
-  if (['高鐵車次', '高鐵班次'].includes(body.topic)) return finish({ success: true, status: 'approved', reply: tripRailReply_(ss, access, transportRoutes) });
-  if (['福森號車次', '福森號車號'].includes(body.topic)) return finish({ success: true, status: 'approved', reply: tripFusenReply_(ss, access, transportRoutes) });
-  if (body.topic === '桌次') {
+  if (['車次', '遊覽車車次', '遊覽車次'].includes(topic)) return finish({ success: true, status: 'approved', reply: tripVehicleReply_(ss, access, transportRoutes) });
+  if (['高鐵車次', '高鐵班次'].includes(topic)) return finish({ success: true, status: 'approved', reply: tripRailReply_(ss, access, transportRoutes) });
+  if (['福森號車次', '福森號車號'].includes(topic)) return finish({ success: true, status: 'approved', reply: tripFusenReply_(ss, access, transportRoutes) });
+  if (topic === '桌次') {
     if (!routeIds || !routeIds.length) return tripStatus_('route_missing');
     const table = tripTable_(ss, '旅遊路線', ['路線ID', '路線名稱', '交通方式', '開始日期', '結束日期']);
     const index = table.headers.indexOf('桌次圖片網址');
@@ -317,7 +331,7 @@ function tripPortal_(ss, body) {
     reply = diningReply || tripFusenPending_(routeIds) || '桌次圖片尚未公布。';
     if (diningReply) return finish({ success: true, status: 'approved', reply: reply, diningReply: diningReply });
   }
-  if (body.topic === '旅遊攻略') {
+  if (topic === '旅遊攻略') {
     if (!routeIds || !routeIds.length) return tripStatus_('route_missing');
     const rows = tripTable_(ss, '旅遊攻略', ['路線ID', '標題', '內容或連結', '公開狀態']).rows.filter(function (row) {
       return tripText_(row[0]) !== 'R01' && routeIds.includes(tripText_(row[0])) && ['', '公開'].includes(tripText_(row[3]));
@@ -329,6 +343,208 @@ function tripPortal_(ss, body) {
     if (tripFusenPending_(routeIds)) reply = tripFusenPending_(routeIds) + (rows.length ? '\n\n' + reply : '');
   }
   return finish({ success: true, status: 'approved', reply: reply.slice(0, 4500) });
+}
+
+function tripFamilyEnabled_() {
+  try { return PropertiesService.getScriptProperties().getProperty(TRIP_FAMILY_ENABLED_PROPERTY) === 'true'; }
+  catch (ignored) { return false; }
+}
+
+function tripFamilyRequestValid_(body) {
+  const fields = { enable: [], disable: [], list: [], select: ['memberKey'], query: ['memberKey', 'topic'] };
+  if (!Object.prototype.hasOwnProperty.call(fields, body.operation)) return false;
+  const allowed = ['token', 'action', 'lineUserId', 'operation'].concat(fields[body.operation]);
+  if (Object.keys(body).some(function (key) { return !allowed.includes(key); })) return false;
+  if (['select', 'query'].includes(body.operation) &&
+      (typeof body.memberKey !== 'string' || !/^DEP-[0-9a-f]{32}$/.test(body.memberKey))) return false;
+  return body.operation !== 'query' || ['行程', '車次', '遊覽車車次', '高鐵車次', '福森號車次', '桌次'].includes(body.topic);
+}
+
+function tripFamilyContext_(ss, lineUserId) {
+  if (!tripFamilyEnabled_()) return { error: tripStatus_('family_disabled') };
+  const access = tripLookup_(ss, lineUserId);
+  if (access.status !== 'approved') return { error: access };
+  if (!access.employee || !access.employee.id) return { error: tripStatus_('forbidden') };
+  const table = tripEmployees_(ss), rows = table.rows, ownerId = access.employee.id;
+  const keys = Object.create(null), names = Object.create(null), owners = [];
+  rows.forEach(function (row, index) {
+    const key = tripParticipantKey_(row), name = tripRoomNormalizeName_(row[1]);
+    if (key) (keys[key] || (keys[key] = [])).push(index);
+    if (name) (names[name] || (names[name] = [])).push(index);
+    if (tripEmployeeId_(row[0]) === ownerId) owners.push(index);
+  });
+  if (owners.length !== 1 || (keys[ownerId] || []).length !== 1 ||
+      (names[tripRoomNormalizeName_(rows[owners[0]][1])] || []).length !== 1) {
+    return { error: tripStatus_('family_unavailable') };
+  }
+  const parentColumn = table.headers.indexOf('同行員工ID');
+  if (parentColumn >= 0 && (parentColumn < 11 || table.headers.lastIndexOf('同行員工ID') !== parentColumn)) {
+    return { error: tripStatus_('family_unavailable') };
+  }
+  const candidates = [];
+  if (parentColumn >= 0) {
+    rows.forEach(function (row) {
+      // With an explicit relationship column, blank values never fall back to row order.
+      if (!tripText_(row[0]) && tripEmployeeId_(row[parentColumn]) === ownerId) candidates.push(row);
+    });
+  } else {
+    for (let index = owners[0] + 1; index < rows.length; index++) {
+      const row = rows[index];
+      // A blank separator or a bad unnamed row ends the provisional family block.
+      if (tripText_(row[0]) || !tripText_(row[1])) break;
+      candidates.push(row);
+    }
+  }
+  const members = [];
+  for (let index = 0; index < candidates.length; index++) {
+    const row = candidates[index], key = tripParticipantKey_(row), name = tripText_(row[1]);
+    const routes = tripEmployeeRouteIds_(row[2]);
+    if (!/^DEP-[0-9a-f]{32}$/.test(key) || !name || (keys[key] || []).length !== 1 ||
+        (names[tripRoomNormalizeName_(name)] || []).length !== 1 || !routes || !routes.length ||
+        routes.some(function (id) { return !['R01', 'R02'].concat(TRIP_FUSEN_ROUTES).includes(id); })) {
+      return { error: tripStatus_('family_unavailable') };
+    }
+    if (tripText_(row[4]) === '停用') continue;
+    if (tripText_(row[4]) !== '啟用') return { error: tripStatus_('family_unavailable') };
+    members.push({ key: key, name: name, row: row, routeIds: routes });
+  }
+  const bindings = tripBindings_(ss).rows.filter(function (row) { return tripText_(row[0]) === lineUserId; });
+  if (bindings.length !== 1) return { error: tripStatus_('family_unavailable') };
+  return { access: access, table: table, members: members, ownerId: ownerId,
+    bindingRevision: tripDigest_(JSON.stringify(bindings[0].slice(0, 4).map(tripText_))) };
+}
+
+function tripFamilyTopics_(member) {
+  const topics = ['行程', '遊覽車車次'];
+  if (member.routeIds.some(function (id) { return id === 'R01' || TRIP_FUSEN_ROUTES.includes(id); })) {
+    topics.push('高鐵車次', '福森號車次');
+  }
+  topics.push('桌次');
+  return topics;
+}
+
+function tripFamilyPendingKey_(lineUserId) {
+  return TRIP_FAMILY_PENDING_PREFIX + tripDigest_(lineUserId);
+}
+
+function tripFamilySaveSelection_(lineUserId, context, member) {
+  const store = PropertiesService.getScriptProperties(), now = Date.now();
+  // Expired one-use selections are small and removed while holding the same script lock.
+  const properties = store.getProperties();
+  Object.keys(properties).forEach(function (key) {
+    if (!key.startsWith(TRIP_FAMILY_PENDING_PREFIX)) return;
+    let saved;
+    try { saved = JSON.parse(properties[key]); } catch (ignored) { saved = null; }
+    if (!saved || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= now) store.deleteProperty(key);
+  });
+  store.setProperty(tripFamilyPendingKey_(lineUserId), JSON.stringify({ version: 1, ownerId: context.ownerId,
+    bindingRevision: context.bindingRevision, memberKey: member.key, expiresAt: now + TRIP_FAMILY_PENDING_MS }));
+  return { success: true, status: 'approved', responseType: 'family_topics', menuVariant: context.access.menuVariant,
+    member: { key: member.key, name: member.name }, familyTopics: tripFamilyTopics_(member) };
+}
+
+function tripFamilyTake_(lineUserId) {
+  if (!tripFamilyEnabled_()) return null;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(4000)) return { error: tripStatus_('busy') };
+  try {
+    const store = PropertiesService.getScriptProperties(), key = tripFamilyPendingKey_(lineUserId), raw = store.getProperty(key);
+    if (!raw) return null;
+    // Delete before validation or rendering. Failures must never retain a family target.
+    store.deleteProperty(key);
+    let selection;
+    try { selection = JSON.parse(raw); } catch (ignored) { return { error: tripStatus_('member_not_found') }; }
+    if (!selection || selection.version !== 1 || !Number.isFinite(selection.expiresAt) || selection.expiresAt <= Date.now()) {
+      return { error: tripStatus_('member_not_found') };
+    }
+    return { selection: selection };
+  } finally { lock.releaseLock(); }
+}
+
+function tripFamilySelectName_(ss, lineUserId, name) {
+  if (!tripFamilyEnabled_()) return null;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(4000)) return tripStatus_('busy');
+  try {
+    // A new name or ordinary free-form question replaces the previous choice.
+    // An unmatched name must not leave an earlier family target waiting.
+    const store = PropertiesService.getScriptProperties(), pendingKey = tripFamilyPendingKey_(lineUserId);
+    if (store.getProperty(pendingKey)) store.deleteProperty(pendingKey);
+    if (!name || name.length > 100 || /[\u0000-\u001f\u007f]/.test(name)) return null;
+    const context = tripFamilyContext_(ss, lineUserId);
+    if (context.error) return null;
+    const matches = context.members.filter(function (member) { return member.name === name; });
+    return matches.length === 1 ? tripFamilySaveSelection_(lineUserId, context, matches[0]) : null;
+  } finally { lock.releaseLock(); }
+}
+
+function tripFamilyRender_(ss, lineUserId, topic, selection) {
+  const context = tripFamilyContext_(ss, lineUserId);
+  if (context.error) return context.error;
+  if (selection.ownerId !== context.ownerId || selection.bindingRevision !== context.bindingRevision) return tripStatus_('member_not_found');
+  const members = context.members.filter(function (member) { return member.key === selection.memberKey; });
+  if (members.length !== 1) return tripStatus_('member_not_found');
+  const member = members[0], canonicalTopic = topic === '車次' || topic === '遊覽車次' ? '遊覽車車次' :
+    topic === '高鐵班次' ? '高鐵車次' : topic === '福森號車號' ? '福森號車次' : topic;
+  if (!tripFamilyTopics_(member).includes(canonicalTopic)) return tripStatus_('invalid_request');
+  const row = member.row, employee = { id: '', name: member.name, routeId: member.routeIds.join(',') };
+  if (member.routeIds.length > 1) employee.routeIds = member.routeIds.slice();
+  employee.vehicleNumber = tripText_(context.table.headers[6]) === '車次' ? tripText_(row[6]) : '';
+  employee.diningSeat = tripText_(context.table.headers[7]) === '用餐座位' ? tripText_(row[7]) : '';
+  const morningIndex = context.table.headers.indexOf(TRIP_R02_MORNING_HEADER);
+  employee.morningChoice = morningIndex >= 0 ? (tripR02MorningChoice_(row[morningIndex]) || '') : '';
+  const memberAccess = { success: true, status: 'approved', employee: employee,
+    menuVariant: tripTransportMenuVariant_(tripActiveTransportRouteIds_(ss, member.routeIds)) };
+  const result = tripPortalTopic_(ss, memberAccess, canonicalTopic);
+  // Recheck the switch after potentially slow sheet rendering, before returning personal details.
+  if (!tripFamilyEnabled_()) return tripStatus_('family_disabled');
+  if (result.status === 'approved') {
+    result.menuVariant = context.access.menuVariant;
+    result.familyMemberName = member.name;
+  }
+  delete result.employee;
+  return result;
+}
+
+function tripFamily_(ss, body) {
+  if (body.operation === 'enable' || body.operation === 'disable') {
+    if (!tripRoomAdminAccess_(ss, body.lineUserId)) return tripStatus_('forbidden');
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(4000)) return tripStatus_('busy');
+    try {
+      if (!tripRoomAdminAccess_(ss, body.lineUserId)) return tripStatus_('forbidden');
+      const store = PropertiesService.getScriptProperties(), enabled = body.operation === 'enable';
+      store.setProperty(TRIP_FAMILY_ENABLED_PROPERTY, enabled ? 'true' : 'false');
+      if (!enabled) {
+        const properties = store.getProperties();
+        Object.keys(properties).forEach(function (key) { if (key.startsWith(TRIP_FAMILY_PENDING_PREFIX)) store.deleteProperty(key); });
+      }
+      return { success: true, status: 'ok', enabled: enabled };
+    } finally { lock.releaseLock(); }
+  }
+  if (body.operation === 'query') {
+    if (!tripFamilyEnabled_()) return tripStatus_('family_disabled');
+    const pending = tripFamilyTake_(body.lineUserId);
+    if (!pending) return tripStatus_('member_not_found');
+    if (pending.error) return pending.error;
+    if (pending.selection.memberKey !== body.memberKey) return tripStatus_('member_not_found');
+    return tripFamilyRender_(ss, body.lineUserId, body.topic, pending.selection);
+  }
+  if (body.operation === 'select') {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(4000)) return tripStatus_('busy');
+    try {
+      const context = tripFamilyContext_(ss, body.lineUserId);
+      if (context.error) return context.error;
+      const matches = context.members.filter(function (member) { return member.key === body.memberKey; });
+      if (matches.length !== 1) return tripStatus_('member_not_found');
+      return tripFamilySaveSelection_(body.lineUserId, context, matches[0]);
+    } finally { lock.releaseLock(); }
+  }
+  const context = tripFamilyContext_(ss, body.lineUserId);
+  if (context.error) return context.error;
+  return { success: true, status: 'approved', responseType: 'family_list', menuVariant: context.access.menuVariant,
+    members: context.members.map(function (member) { return { key: member.key, name: member.name }; }) };
 }
 
 function tripTransportMenuVariant_(routeIds) {
@@ -1573,6 +1789,7 @@ function tripRosterHeaderType_(value) {
   if (['參加aorb', '參加方案', '參加行程', '方案', '路線', '路線id', 'route', 'routeid'].includes(key)) return 'route';
   if (['不參加', '未參加', '不報名'].includes(key)) return 'notParticipating';
   if (['眷屬', '家屬', 'dependent'].includes(key)) return 'dependent';
+  if (['同行員工id', '所屬員工id', '家屬所屬員工id', '陪同員工id', 'owneremployeeid'].includes(key)) return 'familyOwner';
   if (['梯次', '福森號梯次', '福勝號梯次', '福森梯次', '福森號組合', '福森組合', '福森號行程組合', '福森號分組', '福森號路線', 'fusencombination', 'fusencombo'].includes(key)) return 'fusenCombo';
   if (['狀態', 'status'].includes(key)) return 'status';
   if (['車次', '班次', 'vehicle', 'coach'].includes(key)) return 'vehicle';
@@ -1686,7 +1903,7 @@ function tripRosterMergeCandidates_(candidates, issues) {
         if (!routeIds.includes(route)) routeIds.push(route);
       });
     });
-    const fields = ['status', 'room', 'vehicle', 'dining', 'department', 'morningChoice', 'fusenCombo'];
+    const fields = ['status', 'room', 'vehicle', 'dining', 'department', 'morningChoice', 'fusenCombo', 'ownerEmployeeId'];
     const values = Object.create(null);
     fields.forEach(function (field) {
       const mergedValue = tripRosterMergeValue_(items, field);
@@ -1718,7 +1935,8 @@ function tripRosterMergeCandidates_(candidates, issues) {
       employeeId: dependent ? '' : first.employeeId, participantKey: dependent ? tripDependentKey_(first.name) : first.employeeId,
       dependent: dependent, name: first.name, route: route, status: values.status,
       room: values.room, vehicle: values.vehicle, dining: values.dining,
-      department: dependent ? '' : values.department, morningChoice: values.morningChoice });
+      department: dependent ? '' : values.department, morningChoice: values.morningChoice,
+      ownerEmployeeId: dependent ? values.ownerEmployeeId : '' });
   });
   return { candidates: merged, issues: outputIssues };
 }
@@ -1743,6 +1961,7 @@ function tripRosterCandidatesFromTables_(tables) {
     if (!best) return;
     headerFound = true;
     rosterTableIndices.push(tableIndex);
+    let familyOwner = '';
     for (let rowIndex = best.rowIndex + 1; rowIndex < rows.length; rowIndex++) {
       const row = rows[rowIndex] || [], columns = best.columns;
       const source = '工作表' + (tableIndex + 1) + ' 第' + (rowIndex + 1) + '列';
@@ -1750,8 +1969,12 @@ function tripRosterCandidatesFromTables_(tables) {
       const rawName = columns.name === undefined ? '' : row[columns.name];
       const rawRoute = columns.route === undefined ? '' : row[columns.route];
       const employeeId = tripRosterEmployeeId_(rawId), name = tripRoomValue_(rawName);
-      if (!employeeId && !name && !tripText_(rawRoute)) continue;
-      const dependent = columns.dependent !== undefined && tripRosterTruthy_(row[columns.dependent]);
+      const hasRawId = !!tripText_(rawId);
+      if (hasRawId) familyOwner = '';
+      if (!employeeId && !name && !tripText_(rawRoute)) { familyOwner = ''; continue; }
+      const markedDependent = columns.dependent !== undefined && tripRosterTruthy_(row[columns.dependent]);
+      const explicitFamilyOwner = columns.familyOwner === undefined ? '' : tripText_(row[columns.familyOwner]);
+      const dependent = markedDependent || (!hasRawId && !!name && (!!familyOwner || !!explicitFamilyOwner));
       if (!tripText_(rawRoute) && columns.notParticipating !== undefined && tripRosterTruthy_(row[columns.notParticipating])) {
         ignoredCount++;
         continue;
@@ -1769,8 +1992,16 @@ function tripRosterCandidatesFromTables_(tables) {
       const fusenCombo = columns.fusenCombo === undefined ? '' : tripRosterFusenCombo_(row[columns.fusenCombo]);
       if (!reason && fusenCombo === null) reason = 'invalid_fusen_combo';
       if (reason) {
+        if (!hasRawId) familyOwner = '';
         issues.push({ source: source, value: name || employeeId || tripText_(rawRoute), reason: reason,
           participantKey: dependent ? tripDependentKey_(name) : employeeId });
+        continue;
+      }
+      if (!dependent && employeeId && status !== '停用') familyOwner = employeeId;
+      const explicitOwner = columns.familyOwner === undefined ? undefined : tripText_(row[columns.familyOwner]);
+      const ownerEmployeeId = dependent ? (explicitOwner === undefined ? familyOwner : tripRosterEmployeeId_(explicitOwner)) : '';
+      if (dependent && explicitOwner && !ownerEmployeeId) {
+        issues.push({ source: source, value: name, reason: 'invalid_family_owner', participantKey: tripDependentKey_(name) });
         continue;
       }
       candidates.push({ source: source, employeeId: dependent ? '' : employeeId,
@@ -1780,7 +2011,7 @@ function tripRosterCandidatesFromTables_(tables) {
         vehicle: columns.vehicle === undefined ? '' : tripRoomValue_(row[columns.vehicle]),
         dining: columns.dining === undefined ? '' : tripRoomValue_(row[columns.dining]),
         department: dependent || columns.department === undefined ? '' : tripRoomValue_(row[columns.department]),
-        morningChoice: morningChoice || '', fusenCombo: fusenCombo || '' });
+        morningChoice: morningChoice || '', fusenCombo: fusenCombo || '', ownerEmployeeId: ownerEmployeeId });
       if (candidates.length > TRIP_ROOM_IMPORT_MAX_ASSIGNMENTS) throw new Error('Too many assignments');
     }
   });
@@ -1887,13 +2118,75 @@ function tripRosterEmployeeData_(ss) {
   });
   const morningHeader = tripText_(table.headers[10]);
   if (morningHeader && morningHeader !== TRIP_R02_MORNING_HEADER) throw new Error('Invalid employee schema');
-  const formulas = table.rows.length ? table.sheet.getRange(2, 1, table.rows.length, 11).getFormulas() : [];
+  const formulas = table.rows.length ? table.sheet.getRange(2, 1, table.rows.length, Math.max(11, table.headers.length)).getFormulas() : [];
   return { table: table, formulas: formulas, morningHeaderReady: morningHeader === TRIP_R02_MORNING_HEADER };
 }
 
 function tripRosterEmployeeRevision_(row, formulas) {
-  return tripDigest_(JSON.stringify(row.slice(0, 11).map(tripText_).concat(
-    (formulas || []).slice(0, 11).map(tripText_))));
+  return tripDigest_(JSON.stringify(row.map(tripText_).concat((formulas || []).map(tripText_))));
+}
+
+// Persist an imported relationship independently of physical roster order.
+// Older rosters can be read by adjacency until their first family import;
+// afterwards a blank owner cell deliberately means "not assigned".
+function tripRosterFamilyState_(table) {
+  const header = '同行員工ID', positions = [];
+  table.headers.forEach(function (value, index) { if (tripText_(value) === header) positions.push(index); });
+  if (positions.length > 1 || (positions.length && positions[0] < 11)) throw new Error('Invalid family schema');
+  const column = positions.length ? positions[0] : Math.max(11, table.headers.length);
+  const owners = Object.create(null), counts = Object.create(null), names = Object.create(null);
+  table.rows.forEach(function (row) {
+    const key = tripParticipantKey_(row), name = tripRoomNormalizeName_(row[1]);
+    if (key) counts[key] = (counts[key] || 0) + 1;
+    if (name) names[name] = (names[name] || 0) + 1;
+  });
+  let owner = '';
+  table.rows.forEach(function (row) {
+    const rawId = tripText_(row[0]), id = tripEmployeeId_(row[0]), key = tripParticipantKey_(row);
+    const name = tripRoomNormalizeName_(row[1]);
+    if (rawId) {
+      owner = id && counts[id] === 1 && name && names[name] === 1 && tripText_(row[4]) === '啟用' ? id : '';
+      return;
+    }
+    if (!name || !key || counts[key] !== 1 || names[name] !== 1) { owner = ''; return; }
+    owners[key] = positions.length ? tripText_(row[column]) : owner;
+  });
+  return { column: column, present: !!positions.length, owners: owners };
+}
+
+function tripRosterFamilyPlan_(data, assignments) {
+  const state = tripRosterFamilyState_(data.table), rows = tripWorkbookProjectRows_(data.table.rows, assignments);
+  const owners = Object.assign(Object.create(null), state.owners), issues = [];
+  const employees = rows.filter(function (row) { return tripEmployeeId_(row[0]); });
+  assignments.forEach(function (assignment) {
+    if (assignment.employeeId || assignment.ownerEmployeeId === undefined) return;
+    const rawOwner = assignment.ownerEmployeeId;
+    if (typeof rawOwner !== 'string' || (rawOwner && !tripRosterEmployeeId_(rawOwner))) {
+      issues.push({ value: assignment.fields[0], reason: 'invalid_family_owner' }); return;
+    }
+    const matches = rawOwner ? employees.filter(function (row) {
+      return tripEmployeeId_(row[0]) === rawOwner || tripRosterSameNumericId_(row[0], rawOwner);
+    }) : [];
+    if (rawOwner && (matches.length !== 1 || tripText_(matches[0][4]) !== '啟用')) {
+      issues.push({ value: assignment.fields[0], reason: 'invalid_family_owner' }); return;
+    }
+    const ownerId = matches.length ? tripEmployeeId_(matches[0][0]) : '';
+    const rowIndex = assignment.mode === 'update' ? assignment.rowNumber - 2 : -1;
+    if (rowIndex >= 0 && tripText_((data.formulas[rowIndex] || [])[state.column]) &&
+        tripText_(data.table.rows[rowIndex][state.column]) !== ownerId) {
+      issues.push({ value: assignment.fields[0], reason: 'protected_formula' }); return;
+    }
+    owners[assignment.participantKey] = ownerId;
+  });
+  const hasDependants = rows.some(function (row) { return !tripText_(row[0]) && !!tripParticipantKey_(row); });
+  if (!hasDependants) return { plan: null, issues: issues };
+  const values = rows.map(function (row) {
+    return tripText_(row[0]) ? (state.present ? tripText_(row[state.column]) : '') : (owners[tripParticipantKey_(row)] || '');
+  });
+  const changed = !state.present || values.some(function (value, index) {
+    return value !== tripText_((data.table.rows[index] || [])[state.column]);
+  });
+  return { plan: changed ? { column: state.column, initialize: !state.present, values: values } : null, issues: issues };
 }
 
 function tripRosterIssueLines_(issues, limit) {
@@ -1905,7 +2198,8 @@ function tripRosterIssueLines_(issues, limit) {
     invalid_fusen_combo: '梯次只能填1或2', conflicting_fusen_combo: '同一人有不同的福森號梯次',
     fusen_combo_not_applicable: '梯次僅適用福森號',
     conflicting_file_data: '同一人的資料互相衝突', invalid_morning_choice: '第二天上午只能填飯店設施或水蛙頭步道',
-    morning_choice_not_applicable: '第二天上午選擇僅適用 R02', conflicting_morning_choice: '同一人有兩個不同的第二天上午選擇' };
+    morning_choice_not_applicable: '第二天上午選擇僅適用 R02', conflicting_morning_choice: '同一人有兩個不同的第二天上午選擇',
+    invalid_family_owner: '同行員工ID無法對應唯一啟用員工' };
   return issues.slice(0, limit).map(function (issue) {
     return tripMessageText_(issue.value || issue.source || '未辨識資料', 60) + '：' + (labels[issue.reason] || '未匯入');
   });
@@ -1927,6 +2221,7 @@ function tripRosterSummary_(counts, samples, issues, ignoredCount, noChanges) {
 
 function tripRosterPreview_(ss, ownerHash, parsed, pendingTasks, planOnly) {
   const employeeData = tripRosterEmployeeData_(ss), table = employeeData.table;
+  const familyState = tripRosterFamilyState_(table);
   const tasks = Array.isArray(pendingTasks) ? pendingTasks : pendingTasks && pendingTasks.headerFound ? [{ kind: 'dining', parsed: pendingTasks }] : [];
   const keys = Object.create(null), names = Object.create(null);
   table.rows.forEach(function (row, index) {
@@ -1976,7 +2271,7 @@ function tripRosterPreview_(ss, ownerHash, parsed, pendingTasks, planOnly) {
       const fields = [candidate.name, candidate.route, candidate.dependent ? key : '', candidate.status || '啟用',
         candidate.room || '', candidate.vehicle || '', candidate.dining || '', candidate.department || '', candidate.morningChoice || ''];
       assignments.push({ mode: 'new', rowNumber: 0, employeeId: candidate.employeeId || '', participantKey: key,
-        revision: '', fields: fields });
+        revision: '', fields: fields, ownerEmployeeId: candidate.dependent ? candidate.ownerEmployeeId : undefined });
       newCount++;
       if (samples.length < 8) samples.push('新增 ' + (candidate.employeeId || '眷屬') + ' ' + candidate.name + ' → ' + tripRouteLabel_(candidate.route));
       return;
@@ -2000,16 +2295,27 @@ function tripRosterPreview_(ss, ownerHash, parsed, pendingTasks, planOnly) {
       if (issues.length < 200) issues.push({ source: candidate.source, value: candidate.name, reason: 'protected_formula' });
       return;
     }
-    if (!changed) { unchangedCount++; return; }
+    const ownerChanged = candidate.dependent && candidate.ownerEmployeeId !== undefined &&
+      tripText_(familyState.owners[key]) !== tripText_(candidate.ownerEmployeeId) &&
+      !tripRosterSameNumericId_(familyState.owners[key], candidate.ownerEmployeeId);
+    if (!changed && !ownerChanged) { unchangedCount++; return; }
     assignments.push({ mode: 'update', rowNumber: entry.rowNumber, employeeId: candidate.dependent ? '' : tripEmployeeId_(row[0]), participantKey: key,
-      revision: tripRosterEmployeeRevision_(row, entry.formulas), fields: fields });
+      revision: tripRosterEmployeeRevision_(row, entry.formulas), fields: fields,
+      ownerEmployeeId: candidate.dependent ? candidate.ownerEmployeeId : undefined });
     updatedCount++;
     if (samples.length < 8) samples.push('更新 ' + (candidate.employeeId || '眷屬') + ' ' + candidate.name + ' → ' + tripRouteLabel_(fields[1]));
   });
   const counts = { new: newCount, updated: updatedCount, unchanged: unchangedCount, conflict: issueCount };
+  const family = tripRosterFamilyPlan_(employeeData, assignments);
+  if (family.issues.length) return { success: true, status: 'no_rows', kind: 'roster', canConfirm: false,
+    assignments: [], familyPlan: null, issueCount: issueCount + family.issues.length,
+    issues: issues.concat(family.issues), counts: { new: 0, updated: 0, unchanged: unchangedCount, conflict: issueCount + family.issues.length },
+    summary: ('家屬關係尚未匯入，請先修正後重傳。\n本次名單沒有寫入。\n' + tripRosterIssueLines_(family.issues, 6).join('\n')).slice(0, 1800) };
   let summary = tripRosterSummary_(counts, samples, issues, parsed.ignoredCount || 0, !assignments.length);
+  if (family.plan) summary += '\n同行家屬關係：' + family.plan.values.filter(Boolean).length + ' 人；確認後一起保存。';
+  if (family.plan && family.plan.initialize) summary += '\n後續新增人員不受名單列順序影響。';
   if (planOnly) return { assignments: assignments, counts: counts, issues: issues, issueCount: issueCount,
-    ignoredCount: parsed.ignoredCount || 0, summary: summary };
+    ignoredCount: parsed.ignoredCount || 0, summary: summary, familyPlan: family.plan };
   if (tasks.length && issueCount > 0) {
     // A rejected roster identity must not reach a later name-only plan and
     // accidentally select an older person with the same name. Mixed files
@@ -2021,10 +2327,10 @@ function tripRosterPreview_(ss, ownerHash, parsed, pendingTasks, planOnly) {
       inputCount: parsed.candidates.length, newCount: 0, updatedCount: 0, unchangedCount: unchangedCount,
       issueCount: issueCount, issues: issues };
   }
-  if (!assignments.length) return { success: true, status: 'no_rows', kind: 'roster', summary: summary,
+  if (!assignments.length && !family.plan) return { success: true, status: 'no_rows', kind: 'roster', summary: summary,
     counts: counts, inputCount: parsed.candidates.length, newCount: newCount, updatedCount: updatedCount,
     unchangedCount: unchangedCount, issueCount: issueCount, issues: issues };
-  const metadata = { counts: counts, samples: samples, ignoredCount: parsed.ignoredCount || 0 };
+  const metadata = { counts: counts, samples: samples, ignoredCount: parsed.ignoredCount || 0, familyPlan: family.plan };
   if (tasks.length) {
     metadata.pendingImports = tripImportTasksSave_(ownerHash, tasks, 'pending_roster');
     if (!metadata.pendingImports) return tripStatus_('preview_too_large');
@@ -2048,7 +2354,8 @@ function tripRosterPreview_(ss, ownerHash, parsed, pendingTasks, planOnly) {
 }
 
 function tripRosterConfirmSaved_(ss, saved, importId, validateOnly) {
-  if (!saved.assignments.length || saved.assignments.length > TRIP_ROOM_IMPORT_MAX_ASSIGNMENTS) return tripStatus_('invalid_request');
+  if ((!saved.assignments.length && !(saved.metadata && saved.metadata.familyPlan)) ||
+      saved.assignments.length > TRIP_ROOM_IMPORT_MAX_ASSIGNMENTS) return tripStatus_('invalid_request');
   const data = tripRosterEmployeeData_(ss), rows = data.table.rows;
   const keys = Object.create(null), names = Object.create(null);
   rows.forEach(function (row, index) {
@@ -2089,9 +2396,21 @@ function tripRosterConfirmSaved_(ss, saved, importId, validateOnly) {
       newNames[normalizedName] = true;
     }
   }
+  const family = tripRosterFamilyPlan_(data, saved.assignments);
+  if (family.issues.length) return tripStatus_('invalid_request');
+  if (!validateOnly && JSON.stringify(family.plan) !== JSON.stringify((saved.metadata || {}).familyPlan || null)) return tripStatus_('stale');
   if (validateOnly) return tripStatus_('ok');
   const updates = saved.assignments.filter(function (assignment) { return assignment.mode === 'update'; });
   const additions = saved.assignments.filter(function (assignment) { return assignment.mode === 'new'; });
+  // Activate explicit ownership before appending any new rows. A partial
+  // standalone import therefore cannot fall back to incorrect tail adjacency.
+  if (family.plan) {
+    if (family.plan.initialize) data.table.sheet.getRange(1, family.plan.column + 1).setValue('同行員工ID');
+    if (family.plan.values.length) data.table.sheet.getRange(2, family.plan.column + 1, family.plan.values.length, 1)
+      .setValues(family.plan.values.map(function (value, index) {
+        return [tripText_((data.formulas[index] || [])[family.plan.column]) || value];
+      }));
+  }
   if (!data.morningHeaderReady) data.table.sheet.getRange(1, 11).setValue(TRIP_R02_MORNING_HEADER);
   if (updates.length) {
     const sortedUpdates = updates.slice().sort(function (a, b) { return a.rowNumber - b.rowNumber; });
@@ -2796,7 +3115,7 @@ function tripWorkbookSnapshotSs_(ss, images) {
   } };
 }
 
-function tripWorkbookProjectRows_(rows, assignments) {
+function tripWorkbookProjectRows_(rows, assignments, familyPlan) {
   const result = rows.map(function (row) { return row.slice(); }), columns = [1, 2, 3, 4, 5, 6, 7, 8, 10];
   assignments.forEach(function (a) {
     const row = a.mode === 'new' ? Array(11).fill('') : result[a.rowNumber - 2];
@@ -2805,6 +3124,7 @@ function tripWorkbookProjectRows_(rows, assignments) {
     columns.forEach(function (column, i) { row[column] = a.fields[i]; });
     if (a.mode === 'new') result.push(row);
   });
+  if (familyPlan) result.forEach(function (row, index) { row[familyPlan.column] = familyPlan.values[index] || ''; });
   return result;
 }
 
@@ -2817,13 +3137,15 @@ function tripWorkbookProjectedSs_(ss, headers, rows) {
   } };
 }
 
-function tripWorkbookPackRoster_(a) { return [a.mode, a.rowNumber, a.employeeId, a.participantKey, a.revision, a.fields]; }
-function tripWorkbookUnpackRoster_(a) { return { mode: a[0], rowNumber: a[1], employeeId: a[2], participantKey: a[3], revision: a[4], fields: a[5] }; }
+function tripWorkbookPackRoster_(a) { return [a.mode, a.rowNumber, a.employeeId, a.participantKey, a.revision, a.fields,
+  a.ownerEmployeeId === undefined ? null : a.ownerEmployeeId]; }
+function tripWorkbookUnpackRoster_(a) { return { mode: a[0], rowNumber: a[1], employeeId: a[2], participantKey: a[3], revision: a[4], fields: a[5],
+  ownerEmployeeId: a[6] == null ? undefined : a[6] }; }
 function tripWorkbookPackDining_(a) { return [a.participantKey, a.name, a.routeId, a.table, a.seat || '', a.diet || '']; }
 function tripWorkbookPackVehicle_(a) { return [a.participantKey, a.name, a.routeId, a.vehicle]; }
 function tripWorkbookPackRail_(a) { return [a.participantKey, a.name, a.routeId, a.vehicle || '', a.seat || '', a.departure || '', a.arrival || '', a.car || '', a.leg || '']; }
 function tripWorkbookPayloadHash_(meta) {
-  return tripDigest_(JSON.stringify([meta.roster, meta.dining, meta.vehicle, meta.diningRoutes, meta.vehicleRoutes, meta.rail, meta.fusen, meta.fusenRoutes, meta.sync]));
+  return tripDigest_(JSON.stringify([meta.roster, meta.dining, meta.vehicle, meta.diningRoutes, meta.vehicleRoutes, meta.rail, meta.fusen, meta.fusenRoutes, meta.sync, meta.familyPlan || null]));
 }
 
 function tripWorkbookPreview_(ss, ownerHash, roster, dining, vehicle, rail, fusen, sync) {
@@ -2832,7 +3154,7 @@ function tripWorkbookPreview_(ss, ownerHash, roster, dining, vehicle, rail, fuse
   const employeeData = tripRosterEmployeeData_(ss);
   const rosterPlan = roster.headerFound ? tripRosterPreview_(ss, ownerHash, roster, [], true) :
     { assignments: [], counts: { new: 0, updated: 0, unchanged: 0 }, issues: [], issueCount: 0, ignoredCount: 0 };
-  const projectedRows = tripWorkbookProjectRows_(employeeData.table.rows, rosterPlan.assignments);
+  const projectedRows = tripWorkbookProjectRows_(employeeData.table.rows, rosterPlan.assignments, rosterPlan.familyPlan);
   const projected = tripWorkbookProjectedSs_(ss, employeeData.table.headers, projectedRows);
   const diningPlan = dining.headerFound ? tripDiningWorkbookPlan_(projected, dining) : { assignments: [], routeIds: [], issues: [] };
   const vehiclePlan = vehicle.headerFound ? tripVehicleStart_(projected, '', vehicle, true) : { assignments: [], routeIds: [], issues: [] };
@@ -2847,7 +3169,7 @@ function tripWorkbookPreview_(ss, ownerHash, roster, dining, vehicle, rail, fuse
     summary: ('整份 Excel 尚未匯入，請先修正下列問題後重傳。\n本次名單、桌次與車次都沒有寫入。\n\n' +
       tripRosterIssueLines_(rosterPlan.issues, 4).concat(tripDiningIssueLines_(diningPlan.issues), tripVehicleIssueLines_(vehiclePlan.issues), tripFusenIssueLines_(fusenPlan.issues), tripSyncIssueLines_(syncPlan.issues),
         tripDiningIssueLines_(railPlan.issues).map(function (line) { return '高鐵：' + line; })).join('\n')).slice(0, 1800) };
-  if (!rosterPlan.assignments.length && !diningPlan.assignments.length && !vehiclePlan.assignments.length && !railPlan.assignments.length && !fusenPlan.assignments.length && !syncPlan.writes.length) {
+  if (!rosterPlan.assignments.length && !rosterPlan.familyPlan && !diningPlan.assignments.length && !vehiclePlan.assignments.length && !railPlan.assignments.length && !fusenPlan.assignments.length && !syncPlan.writes.length) {
     return { success: true, status: 'ok', kind: 'workbook', canConfirm: false, issueCount: 0,
       summary: '這份 Excel 沒有需要匯入的資料；資料庫保持不變。' };
   }
@@ -2855,6 +3177,7 @@ function tripWorkbookPreview_(ss, ownerHash, roster, dining, vehicle, rail, fuse
   const counts = rosterPlan.counts;
   const summary = ['整份 Excel 匯入預覽',
     '名單：新增 ' + counts.new + ' 人、更新 ' + counts.updated + ' 人、無變更 ' + counts.unchanged + ' 人',
+    ...(rosterPlan.familyPlan ? ['同行家屬關係：' + rosterPlan.familyPlan.values.filter(Boolean).length + ' 人；確認後一起保存。'] : []),
     ...(rosterPlan.ignoredCount ? ['略過不參加 ' + rosterPlan.ignoredCount + ' 人'] : []),
     ...routes.filter(function (route) { return diningPlan.routeIds.includes(route.id) || vehiclePlan.routeIds.includes(route.id) || railPlan.routeIds.includes(route.id) || fusenPlan.routeIds.includes(route.id); }).map(function (route) {
       return route.name + '：桌次 ' + diningPlan.assignments.filter(function (a) { return a.routeId === route.id; }).length +
@@ -2866,7 +3189,7 @@ function tripWorkbookPreview_(ss, ownerHash, roster, dining, vehicle, rail, fuse
       '集合提醒：' + syncPlan.counts.reminders + ' 筆；清除過期行程圖片 ' + syncPlan.counts.clearedImages + ' 張'] : []),
     '桌次／車次將取代有列出行程的原安排；檔案沒有的行程保留。',
     '核對後按一次「確認匯入」，一起更新名單、桌次與車次。'].join('\n');
-  const meta = { stage: 'preview', roster: rosterPlan.assignments.map(tripWorkbookPackRoster_),
+  const meta = { stage: 'preview', roster: rosterPlan.assignments.map(tripWorkbookPackRoster_), familyPlan: rosterPlan.familyPlan || null,
     dining: diningPlan.assignments.map(tripWorkbookPackDining_), vehicle: vehiclePlan.assignments.map(tripWorkbookPackVehicle_),
     rail: railPlan.assignments.map(tripWorkbookPackRail_),
     fusen: fusenPlan.assignments.map(tripWorkbookPackVehicle_), fusenRoutes: fusenPlan.routeIds,
@@ -2916,12 +3239,14 @@ function tripWorkbookConfirmSaved_(ss, saved, importId) {
   if (images.some(function (image, i) { return image.snapshot !== meta.snapshots[i]; }) ||
       JSON.stringify(tripDiningRoutes_(readSs).map(function (r) { return r.id; })) !== JSON.stringify(meta.routes)) return tripStatus_('stale');
   const roster = meta.roster.map(tripWorkbookUnpackRoster_);
-  if (roster.length) {
-    const valid = tripRosterConfirmSaved_(readSs, { assignments: roster }, importId, true);
+  if (roster.length || meta.familyPlan) {
+    const valid = tripRosterConfirmSaved_(readSs, { assignments: roster, metadata: { familyPlan: meta.familyPlan } }, importId, true);
     if (valid.status !== 'ok') return valid;
   }
   const employeeData = tripRosterEmployeeData_(readSs);
-  const projected = tripWorkbookProjectedSs_(readSs, employeeData.table.headers, tripWorkbookProjectRows_(employeeData.table.rows, roster));
+  const family = roster.length || meta.familyPlan ? tripRosterFamilyPlan_(employeeData, roster) : { plan: null, issues: [] };
+  if (family.issues.length || JSON.stringify(family.plan) !== JSON.stringify(meta.familyPlan || null)) return tripStatus_('stale');
+  const projected = tripWorkbookProjectedSs_(readSs, employeeData.table.headers, tripWorkbookProjectRows_(employeeData.table.rows, roster, family.plan));
   const dining = tripDiningWorkbookPlan_(projected, { issues: [], candidates: meta.dining.map(function (r) {
     return { name: r[1], routeId: r[2], table: r[3], seat: r[4], diet: r[5] };
   }) });
@@ -2944,8 +3269,8 @@ function tripWorkbookConfirmSaved_(ss, saved, importId) {
       JSON.stringify(dining.routeIds) !== JSON.stringify(meta.diningRoutes) || JSON.stringify(vehicle.routeIds) !== JSON.stringify(meta.vehicleRoutes) ||
       JSON.stringify(fusen.routeIds) !== JSON.stringify(meta.fusenRoutes)) return tripStatus_('stale');
   const writes = [], attempted = [];
-  if (roster.length) {
-    const original = tripWorkbookCells_(images[0]), rows = tripWorkbookProjectRows_(original.slice(1), roster);
+  if (roster.length || family.plan) {
+    const original = tripWorkbookCells_(images[0]), rows = tripWorkbookProjectRows_(original.slice(1), roster, family.plan);
     // A roster change can leave another target field unchanged. Keep that
     // field's existing formula instead of replacing its displayed result.
     images[0].formulas.slice(1).forEach(function (formulas, r) {
@@ -2953,6 +3278,7 @@ function tripWorkbookConfirmSaved_(ss, saved, importId) {
     });
     const headers = original[0].slice();
     if (tripText_(employeeData.table.headers[10]) !== TRIP_R02_MORNING_HEADER) headers[10] = TRIP_R02_MORNING_HEADER;
+    if (family.plan && family.plan.initialize) headers[family.plan.column] = '同行員工ID';
     writes.push({ image: images[0], rows: [headers].concat(rows) });
   }
   if (meta.diningRoutes.length) writes.push({ image: images[1], columnLimit: TRIP_DINING_HEADERS.length, rows: [TRIP_DINING_HEADERS].concat(
